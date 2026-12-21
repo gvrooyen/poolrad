@@ -202,7 +202,7 @@ func (g *game) rest(minutes int, healing *int) bool {
 		g.advanceTime(5)
 		*healing += 5
 		for i, p := range g.Party {
-			if *healing == 1440 && !p.Dead {
+			if *healing == 1440 && !p.Dead && !p.Stoned {
 				p.HP = min(p.MaxHP, p.HP+1)
 			}
 			if len(queue[i]) > 0 {

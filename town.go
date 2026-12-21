@@ -165,7 +165,7 @@ func (g *game) temple() {
 			g.Selected = (g.Selected + 1) % len(g.Party)
 			continue
 		}
-		if (choice == 3) != p.Dead || p.HP == p.MaxHP {
+		if p.Stoned || (choice == 3) != p.Dead || p.HP == p.MaxHP {
 			g.text = "That service is not needed."
 			g.pause()
 			continue

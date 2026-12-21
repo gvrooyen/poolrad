@@ -73,10 +73,18 @@ func (table itemTable) entry(it Item) []byte {
 
 type gearStats struct{ armor, save, speed, hit, dice, sides, bonus int }
 
+func (a *Actor) naturalAttack() (dice, sides, bonus int) {
+	if d := a.DOSRecord; len(d) > 0xa7 {
+		return int(d[0xa3]), int(d[0xa5]), int(int8(d[0xa7]))
+	}
+	return 1, 2, 0 // newly created PCs
+}
+
 // Compute only equipment contributions, so changing gear leaves all unrelated
 // modifiers in the saved combat stats intact (FUN_10ba_0bb8).
 func (a *Actor) gear(table itemTable, inventory []Item) gearStats {
-	g := gearStats{speed: 12, dice: 1, sides: 2}
+	g := gearStats{speed: 12}
+	g.dice, g.sides, g.bonus = a.naturalAttack()
 	armor, ring, arrows, bolts := 0, 0, 0, 0
 	magicArmor := false
 	var weapon Item

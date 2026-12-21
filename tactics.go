@@ -59,36 +59,31 @@ func (b *Battle) dying() *Actor {
 	return nil
 }
 
-func (b *Battle) fireNearest(a *Actor) bool {
-	var best *Actor
-	for _, t := range b.Actors {
-		if !t.ran && b.canShoot(a, t) && (best == nil || missileDistance(a, t) < missileDistance(a, best)) {
-			best = t
-		}
+func (b *Battle) movement(a *Actor) int {
+	m := a.Move
+	if !a.Enemy {
+		m += b.bonus
 	}
-	return best != nil && b.shoot(a, best)
+	if m < 1 || m > 96 {
+		m = 1
+	}
+	return a.speed(2 * m)
 }
 
 func (b *Battle) opposition(a *Actor) (int, bool) {
 	fast, seen := 0, false
 	for _, t := range b.Actors {
 		if t.Enemy != a.Enemy && t.HP > 0 && !t.ran {
-			fast = max(fast, t.Move)
+			fast = max(fast, b.movement(t)/2)
 			seen = seen || b.field.visible(a, t)
 		}
-	}
-	if a.Enemy {
-		fast += b.bonus
 	}
 	return fast, seen
 }
 
 func (b *Battle) escape(a *Actor) {
 	fast, seen := b.opposition(a)
-	speed := a.Move
-	if !a.Enemy {
-		speed += b.bonus
-	}
+	speed := b.movement(a) / 2
 	if !seen || speed > fast || speed == fast && b.roll(1, 2) == 1 {
 		a.ran = true
 		if !a.Enemy {
@@ -100,54 +95,48 @@ func (b *Battle) escape(a *Actor) {
 	}
 }
 
-// FUN_3334_10d7: check personal losses first, then the side's HP at
-// the start of this round. A routed creature heads for a reachable edge.
-func (b *Battle) breakRanks(a *Actor) bool {
-	if !a.Enemy {
+func (a *Actor) moraleScore(m int) int {
+	if a.active(10) {
+		return 100
+	}
+	if a.active(1) {
+		m += 5
+	}
+	if a.active(2) {
+		m = max(0, m-5)
+	}
+	return m
+}
+
+// FUN_3334_10d7. Surrender ends the turn, but a fleeing combatant
+// still tries items and magic before making its first escape step.
+func (b *Battle) checkMorale(a *Actor) (flee bool) {
+	if a.turned {
+		b.Log = a.Name + " is forced to flee"
+		return true
+	}
+	if a.Morale < 128 {
 		return false
 	}
-	if !a.turned {
-		m := (a.Morale & 127) * 2
-		if a.Morale < 128 || m > 0 && m <= 102 && m >= 100-100*a.HP/max(1, a.MaxHP) || b.strength > 0 && b.strength >= 100-b.morale {
-			return false
-		}
-		if fast, _ := b.opposition(a); fast > a.Move {
-			if a.Stats[1] <= 5 {
-				return false
-			}
-			a.HP = 0
-			b.Log = a.Name + " surrenders"
-			if b.show != nil {
-				b.show("result")
-			}
-			return true
-		}
+	m := (a.Morale & 127) * 2
+	if m > 102 {
+		m = 0
 	}
-	start := image.Pt(a.X, a.Y)
-	queue := []image.Point{start}
-	prev := map[image.Point]image.Point{start: start}
-	for i := 0; i < len(queue); i++ {
-		p := queue[i]
-		for _, d := range steps {
-			q := p.Add(d)
-			if !inBattle(q.X, q.Y) {
-				var path []image.Point
-				for p != start {
-					path = append(path, p)
-					p = prev[p]
-				}
-				for j := len(path) - 1; j >= 0; j-- {
-					if !b.step(a, path[j]) {
-						return true
-					}
-				}
-				b.escape(a)
-				return true
-			}
-			if _, seen := prev[q]; !seen && b.fits(a, q) {
-				prev[q] = p
-				queue = append(queue, q)
-			}
+	if m = a.moraleScore(m); m != 0 && m >= 100-100*a.HP/max(1, a.MaxHP) {
+		return false
+	}
+	if m = a.moraleScore(b.strength); a.Enemy && m != 0 && m >= 100-b.morale {
+		return false
+	}
+	if fast, _ := b.opposition(a); fast <= b.movement(a)/2 {
+		b.Log = a.Name + " flees in panic"
+		return true
+	}
+	if a.Stats[1] > 5 {
+		a.HP = 0
+		b.Log = a.Name + " surrenders"
+		if b.show != nil {
+			b.show("result")
 		}
 	}
 	return false

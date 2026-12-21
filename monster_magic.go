@@ -1,5 +1,96 @@
 package main
 
+// Effect event 14 runs after the initial target pick, before movement.
+// Gaze does not consume the attack. Spit and breath end the turn.
+func (b *Battle) specialAttack(a *Actor) bool {
+	t := a.aiTarget
+	if a.Traits[83] {
+		victim := t
+		if a.Traits[127] {
+			for _, it := range t.Items {
+				if it[0x34] != 0 && (it[0x2f] == 118 || it[0x30] == 118 || it[0x31] == 118) {
+					victim = a
+					break
+				}
+			}
+		}
+		if !b.saves(a, victim, 1, 0) {
+			victim.HP, victim.initiative, victim.Stoned = 0, 0, true
+			b.Log = victim.Name + " is stoned"
+			if b.show != nil {
+				b.show("result")
+			}
+			if victim == a {
+				return true
+			}
+		}
+	}
+	if a.Traits[84] && b.field.visible(a, t) && !b.saves(a, t, 4, -2) && !t.Traits[125] {
+		b.applyMagic(a, t, 10, 12)
+		t.aiTarget = nil
+	}
+	if a.breaths > 0 && (b.Round == 1 || b.roll(1, 100) > 50) {
+		a.breaths--
+		b.breathBolt(a, b.aiPick(a, 51))
+		return true
+	}
+	if a.Traits[121] && b.roll(1, 100) <= 25 && missileDistance(a, t) < 4 {
+		a.Traits[121], a.Traits[80] = false, false
+		b.Log = a.Name + " spits acid"
+		b.animate(a, t, 10)
+		b.breathDamage(a, t, b.roll(8, 4))
+		return true
+	}
+	return false
+}
+
+func (b *Battle) breathDamage(a, t *Actor, damage int) {
+	if b.saves(a, t, 3, 0) {
+		damage /= 2
+	}
+	b.hurt(a, t, damage)
+}
+
+// FUN_4e53_30d9 starts outside the dragon's 2x2 footprint. The line
+// reverses on a wall and the reflected bolt can hit the dragon itself.
+func (b *Battle) breathBolt(a, t *Actor) {
+	a.reveal()
+	b.Log = a.Name + " breathes!"
+	if t == nil || t == a {
+		// With no aim the first cell is the breather itself; no line follows.
+		b.breathDamage(a, a, a.MaxHP)
+		return
+	}
+	dx, dy := max(-1, min(1, t.X-a.X)), max(-1, min(1, t.Y-a.Y))
+	x, y := a.X+dx, a.Y+dy
+	if dx > 0 {
+		x++
+	}
+	if dy > 0 {
+		y++
+	}
+	b.animate(a, &Actor{X: x, Y: y}, 6)
+	var last *Actor
+	left, cost := 20, 0
+	for left > 0 && inBattle(x, y) && b.field[y][x] != 0 {
+		end := cost >= left
+		if !b.field.open(x, y) {
+			dx, dy = -dx, -dy
+			last = nil
+			left, cost = left-cost, 0
+		} else if hit := b.at(x, y); hit != nil && (hit != last || end) {
+			b.breathDamage(a, hit, a.MaxHP)
+			last = hit
+			left -= cost
+		}
+		if end {
+			break
+		}
+		x, y = x+dx, y+dy
+		cost += 2 + absInt(dx*dy)
+	}
+}
+
 // MONSPC effect numbers are distinct from spell numbers. Check weapon
 // defences before applying a successful hit's secondary effects.
 func (b *Battle) weaponHit(a, t *Actor, damage int, ranged bool) {

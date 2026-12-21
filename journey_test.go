@@ -11,7 +11,7 @@ import (
 // Same keys as the interactive game. No teleportation or quest state edits.
 const tour = "........."
 const clerk = "!^^^.^^<^....."
-const slums = "!^>^<^^^^^^<^^^>^^c..cct.vnr.pr.eantcctMQ.ve"
+const slums = "!^>^<^^^^^^<^^^>^^c..cct..cctMQ.ve"
 const docks = "!^^<^^^>^f^^^<^>^^^^^^^^<^>^<^.>^^^^.."
 const keep = "^^^<^^^^^!^^^^^^^^!^^^^^^^^!^^^^^^^^!^^^^^^^^!^^^^^^^^"
 const prepare = "ennnnmm3n1eyrrc1cdee"

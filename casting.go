@@ -17,7 +17,7 @@ func (b *Battle) validSpellTarget(a, t *Actor, id int) bool {
 	if s.Target == fallen {
 		return t.Dead && t.Kind == 0 && (b.camp || b.at(t.X, t.Y) == nil)
 	}
-	if t.Dead || t.HP == 0 && id != 3 && id != 26 {
+	if t.Stoned || t.Dead || t.HP == 0 && id != 3 && id != 26 {
 		return false
 	}
 	switch s.Target {
@@ -58,39 +58,11 @@ func (b *Battle) cast(a *Actor) bool {
 		return false
 	}
 	ready := a.readySpells(!b.camp)
-	if b.spellID != 0 {
-		if b.target == nil || !slices.Contains(ready, b.spellID) || !b.validSpellTarget(a, b.target, b.spellID) {
-			return false
-		}
-		b.beginCast(a, b.target, b.spellID)
-		return true
+	if b.target == nil || !slices.Contains(ready, b.spellID) || !b.validSpellTarget(a, b.target, b.spellID) {
+		return false
 	}
-	// Quick: heal the most wounded ally in reach, then prefer the nearest
-	// viable enemy. Never centre a damaging area over friendly creatures.
-	for _, id := range []int{3, 21, 47, 34, 23, 49, 15, 20, 9, 4, 10, 33, 55, 19, 32, 42} {
-		if !slices.Contains(ready, id) || a.countSpell(id) == 0 || a.active(id) {
-			continue
-		}
-		var best *Actor
-		for _, t := range b.Actors {
-			if !b.validSpellTarget(a, t, id) {
-				continue
-			}
-			if id == 47 || id == 34 || id == 21 {
-				if slices.ContainsFunc(b.area(a, t, id), func(p *Actor) bool { return p.Enemy == a.Enemy }) {
-					continue
-				}
-			}
-			if best == nil || id == 3 && t.MaxHP-t.HP > best.MaxHP-best.HP || id != 3 && missileDistance(a, t) < missileDistance(a, best) {
-				best = t
-			}
-		}
-		if best != nil {
-			b.beginCast(a, best, id)
-			return true
-		}
-	}
-	return false
+	b.beginCast(a, b.target, b.spellID)
+	return true
 }
 
 func (b *Battle) area(a, center *Actor, id int) []*Actor {
@@ -164,6 +136,10 @@ func (b *Battle) area(a, center *Actor, id int) []*Actor {
 
 // A bolt continues past its first victim, retracing the line on a bounce.
 func (b *Battle) bolt(a, t *Actor) []*Actor {
+	return b.boltPath(a, t, 8)
+}
+
+func (b *Battle) boltPath(a, t *Actor, length int) []*Actor {
 	out := []*Actor{t}
 	dx, dy := t.X-a.X, t.Y-a.Y
 	n := max(absInt(dx), absInt(dy))
@@ -171,7 +147,7 @@ func (b *Battle) bolt(a, t *Actor) []*Actor {
 		return out
 	}
 	x, y, dir, i := t.X, t.Y, 1, 0
-	for left := 16; left >= 2; {
+	for left := 2 * length; left >= 2; {
 		i += dir
 		nx, ny := t.X+roundStep(i*dx, n), t.Y+roundStep(i*dy, n)
 		left -= 2
@@ -221,6 +197,10 @@ func (b *Battle) beginCast(a, t *Actor, id int) {
 }
 
 func (b *Battle) resolve(a, center *Actor, id int) {
+	b.resolveTargets(a, center, id, nil)
+}
+
+func (b *Battle) resolveTargets(a, center *Actor, id int, targets []*Actor) {
 	s := spells[id]
 	level := s.power(a)
 	b.Log = a.Name + " casts " + s.Name
@@ -242,7 +222,9 @@ func (b *Battle) resolve(a, center *Actor, id int) {
 		}
 		b.animate(a, center, projectile)
 	}
-	targets := b.area(a, center, id)
+	if targets == nil {
+		targets = b.area(a, center, id)
+	}
 	damage, pool := 0, 0
 	switch id {
 	case 4:
@@ -262,6 +244,10 @@ func (b *Battle) resolve(a, center *Actor, id int) {
 	}
 	count := 0
 	for _, t := range targets {
+		if (id == 10 || id == 23 || id == 49) && (t.Kind > 1 || t.Size > 1) {
+			b.Log = t.Name + " is unaffected"
+			continue
+		}
 		if (id == 10 || id == 21) && (t.Traits[107] && b.roll(1, 100) <= 90 || t.Traits[124] && b.roll(1, 100) <= 30) {
 			b.Log = t.Name + " resists"
 			continue
@@ -290,10 +276,11 @@ func (b *Battle) resolve(a, center *Actor, id int) {
 		switch id {
 		case 10, 13, 23, 33, 38, 40, 44, 49:
 			bonus := 0
-			if id == 23 {
-				bonus = -2
-			} else if id == 49 {
-				bonus = -3
+			if id == 23 || id == 49 {
+				bonus = min(0, len(targets)-3)
+				if id == 49 && len(targets) == 1 {
+					bonus = -3
+				}
 			}
 			if b.saves(a, t, 4, bonus) {
 				b.Log = t.Name + " saves"

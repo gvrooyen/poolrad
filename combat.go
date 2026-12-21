@@ -37,7 +37,7 @@ type Actor struct {
 	facing, bleeding                  int
 	Morale                            int
 	Controlled                        bool
-	Dead                              bool
+	Dead, Stoned                      bool
 	ran, delayed, turned              bool
 	Cleric, Undead                    int
 	remaining, hitBonus               int
@@ -46,6 +46,9 @@ type Actor struct {
 	casting, priority                 int
 	readingScroll                     bool
 	castTarget                        *Actor
+	aiTarget                          *Actor
+	preference, breaths               int
+	hitThisRound, attacked, autoCast  bool
 }
 
 // Both SAV and MONCHA contain the calculated combat stats, including bonuses
@@ -108,13 +111,18 @@ func party() []*Actor {
 }
 
 func monster(block, id int) *Actor {
-	a := decodeActor(record("moncha", block, id))
+	raw := record("moncha", block, id)
+	a := decodeActor(raw)
 	if a != nil {
+		a.DOSRecord = raw
 		a.Enemy = true
 		a.Icon = id
 		a.Items = items(record("monitm", block, id))
 		for data := record("monspc", block, id); len(data) >= 9; data = data[9:] {
 			a.Traits[data[0]] = true
+			if data[0] == 88 {
+				a.breaths = 3
+			}
 		}
 	} // LOAD_MONSTER may supply a different CPIC id.
 	return a
@@ -128,6 +136,7 @@ type Battle struct {
 	Done, Won                         bool
 	Fled                              bool
 	surprise, morale, strength, bonus int
+	partyFacing                       int
 	noMagic, quickMagic               bool
 	coins                             [7]int
 	loot                              []Item
@@ -149,8 +158,15 @@ func (g *game) battle() *Battle {
 	b.duel, b.noLoot = g.Mem[0x6de6] != 0, g.Mem[0x6de3] == 1
 	g.Mem[0x6dcb] = 0
 	g.deploy(b)
+	if len(b.Actors) > 0 {
+		b.partyFacing = b.Actors[0].facing
+	}
 	for _, a := range b.Actors {
 		a.ran, a.delayed, a.turned, a.usedTurn = false, false, false, false
+		a.aiTarget, a.preference, a.autoCast = nil, 0, false
+		if !a.Enemy && a.Morale >= 128 && (a.Morale&127 == 0 || a.Morale&127 > 102) {
+			a.Morale = 128 + b.morale
+		}
 		a.casting, a.castTarget, a.readingScroll = 0, nil, false
 		a.hitBonus = int(int8(g.Mem[0x6e71]))
 		if a.Enemy {
@@ -238,6 +254,7 @@ func (b *Battle) next() {
 					}
 				}
 				a.delayed = false
+				a.hitThisRound, a.attacked = false, false
 				if a.HP <= 0 || a.ran {
 					continue
 				}
@@ -255,33 +272,18 @@ func (b *Battle) next() {
 			continue
 		}
 		a := b.Actors[b.Turn]
-		a.priority, a.initiative = best, 0
+		a.priority, a.initiative = min(best, 19), 0 // Alt-Q reselects at 20, then acts at 19.
 		a.Guarding = false
-		if a.casting != 0 {
-			id, t := a.casting, a.castTarget
-			if b.canCast(a) && b.validSpellTarget(a, t, id) {
-				a.casting, a.castTarget = 0, nil
-				b.resolve(a, t, id)
-				a.readingScroll = false
-				b.next()
-				return
-			}
-			a.casting, a.castTarget, a.readingScroll = 0, nil, false
-			b.Log = a.Name + " loses a spell"
-			continue
+		if a.casting != 0 && !a.autoCast {
+			b.releaseSpell(a)
+			b.next()
+			return
 		}
 		if a.helpless() {
 			continue
 		}
 		if !a.delayed {
-			m := a.Move
-			if !a.Enemy {
-				m += b.bonus
-			}
-			if m < 1 || m > 96 {
-				m = 1
-			}
-			b.Moves = a.speed(2 * m)
+			b.Moves = b.movement(a)
 			a.remaining = b.Moves
 		} else {
 			b.Moves = a.remaining
@@ -313,6 +315,10 @@ func (b *Battle) rollDamage(a, t *Actor, hand int) int {
 }
 
 func (b *Battle) strike(a, t *Actor) bool {
+	return b.melee(a, t, false)
+}
+
+func (b *Battle) melee(a, t *Actor, sweep bool) bool {
 	if t.hiddenFrom(a) {
 		b.Log = "Cannot see target"
 		return false
@@ -321,6 +327,7 @@ func (b *Battle) strike(a, t *Actor) bool {
 		b.Log = "Ready a melee weapon"
 		return false
 	}
+	a.attacked = true
 	a.reveal()
 	b.animate(a, t, -1)
 	if t.helpless() {
@@ -328,8 +335,12 @@ func (b *Battle) strike(a, t *Actor) bool {
 		return true
 	}
 	damage := 0
-	for hand, rate := range a.Attacks {
-		for range (a.speed(rate) + b.Round%2) / 2 {
+	for hand := 1; hand >= 0; hand-- {
+		n := (a.speed(a.Attacks[hand]) + (b.Round+1)%2) / 2
+		if sweep {
+			n = 1 - hand
+		}
+		for range n {
 			if a.Sides[hand] <= 0 {
 				continue
 			}
@@ -354,13 +365,21 @@ func (b *Battle) hurt(a, t *Actor, damage int) {
 		return
 	}
 	playSound(7)
+	t.hitThisRound = true
 	t.Sleeping = 0
 	t.removeMagic(21)
 	over := damage - t.HP
 	t.HP = max(0, -over)
 	b.Log = fmt.Sprintf("%s\nattacks\n%s\nhitting for %d\npoints of damage", a.Name, t.Name, damage)
 	if t.casting != 0 {
-		t.casting, t.castTarget, t.initiative = 0, nil, 0
+		if t.autoCast {
+			// FUN_10ba_148b uses the current character, not the victim.
+			b.Actors[b.Turn].spendSpell(t.casting)
+			t.autoCast = false
+		} else {
+			t.initiative = 0
+		}
+		t.casting, t.castTarget = 0, nil
 		t.readingScroll = false
 		b.Log += ". Spell lost!"
 	}
@@ -443,9 +462,7 @@ func (b *Battle) Act(action string) {
 	a := b.Actors[b.Turn]
 	switch action {
 	case "quick":
-		if !b.breakRanks(a) && !((a.Enemy || b.quickMagic) && b.cast(a)) && !b.fireNearest(a) {
-			b.pursue(a)
-		}
+		b.quickTurn(a)
 	case "aim":
 		t := b.target
 		if t == nil || a.Enemy == t.Enemy || t.HP <= 0 || t.ran {

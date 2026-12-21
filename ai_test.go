@@ -1,0 +1,128 @@
+package main
+
+import "testing"
+
+func TestAITargetRetention(t *testing.T) {
+	a := &Actor{HP: 10}
+	b, far := missileBattle(a)
+	near := &Actor{HP: 10, Enemy: true, X: 1}
+	b.Actors = append(b.Actors, near)
+	// The first d2 in this fixture is 2. The nearer target sorts first.
+	if b.findTarget(a, 10, true, false) != far {
+		t.Fatal("expected a random pick from the distance-sorted list")
+	}
+	b.field[0][2] = 6
+	if b.findTarget(a, 1, false, false) != far || b.findTarget(a, 10, false, true) != near {
+		t.Fatal("only a fresh pick should enforce range and sight")
+	}
+	near.ran = true
+	far.Effects[30] = enchantment{Minutes: 5}
+	if b.findTarget(a, 10, false, true) != nil || b.findTarget(a, 255, true, false) != far {
+		t.Fatal("only the pursuit fallback may ignore terrain and invisibility")
+	}
+}
+
+func TestAIMovement(t *testing.T) {
+	a := &Actor{HP: 10, X: 5, Y: 5}
+	b, foe := missileBattle(a)
+	for _, c := range [][3]int{{1, -3, 0}, {2, 1, 2}, {-3, 1, 5}} {
+		foe.X, foe.Y = a.X+c[0], a.Y+c[1]
+		if d := toward(a, foe); d != c[2] {
+			t.Fatalf("direction for %v: %d", c, d)
+		}
+	}
+	foe.X, foe.Y = 9, 5
+	b.field[5][6] = 6
+	for i, y := range []int{4, 6, 4, 6, 4, 6} {
+		a.X, a.Y, a.preference, b.Moves = 5, 5, i+1, 3
+		if !b.autoStep(a, &advanceState{last: 8}, false) || a.X != 6 || a.Y != y || b.Moves != 0 {
+			t.Fatalf("blocked east, preference %d: %d,%d", i+1, a.X, a.Y)
+		}
+	}
+	a.X, a.Y, a.Class, b.Moves = 5, 5, 5, 12
+	b.quickTurn(a)
+	if !a.Guarding || a.X != 5 || a.Y != 5 {
+		t.Fatal("single-class mage advanced")
+	}
+	a.Class, a.preference = 2, 1
+	for _, d := range compass {
+		b.field[5+d.Y][5+d.X] = 6
+	}
+	s := advanceState{last: 8}
+	for i := 1; i <= 3; i++ {
+		if b.autoStep(a, &s, false) != (i < 3) || s.stalls != i || a.preference != i+1 {
+			t.Fatalf("stall %d: %+v", i, s)
+		}
+	}
+	if a.aiTarget != nil || b.Moves != 0 {
+		t.Fatal("third stall should abandon pursuit")
+	}
+}
+
+func TestAIMorale(t *testing.T) {
+	a := &Actor{HP: 5, MaxHP: 10, Enemy: true, Morale: 255, Move: 6}
+	b, foe := missileBattle(a)
+	b.morale, b.strength, foe.Move = 40, 60, 6
+	if b.checkMorale(a) {
+		t.Fatal("exact group threshold should hold")
+	}
+	b.strength = 55
+	if !b.checkMorale(a) {
+		t.Fatal("equal speed allows flight")
+	}
+	foe.Move, a.Stats[1] = 7, 5
+	if b.checkMorale(a) || a.HP == 0 {
+		t.Fatal("slow creature with INT 5 should fight on")
+	}
+	a.Stats[1]++
+	if b.checkMorale(a) || a.HP != 0 || a.ran || a.Dead {
+		t.Fatal("expected surrender, not escape or death")
+	}
+	a.HP, a.Morale, a.turned = 5, 153, false
+	if b.checkMorale(a) || a.HP != 5 {
+		t.Fatal("individual morale should pass at exactly 50% loss")
+	}
+	a.turned = true
+	if !b.checkMorale(a) {
+		t.Fatal("turning overrides morale")
+	}
+}
+
+func TestAISweep(t *testing.T) {
+	a := party()[0]
+	a.Levels[2], a.Attacks[0] = 2, 2
+	b, first := missileBattle(a)
+	first.X, first.Sleeping = 1, 1
+	second, third := *first, *first
+	second.X, second.Y, third.Y = 0, 1, 1
+	b.Actors = append(b.Actors, &second, &third)
+	if !b.sweep(a, &third) || third.HP != 0 || first.HP != 0 || second.HP == 0 {
+		t.Fatal("sweep should hit the chosen target first, capped at fighter level")
+	}
+}
+
+func TestAIBreathReflection(t *testing.T) {
+	a := &Actor{HP: 40, MaxHP: 40, Size: 4, breaths: 3}
+	b, foe := missileBattle(a)
+	a.aiTarget, b.Round, b.field[0][4] = foe, 1, 6
+	foe.Saves[3] = 21
+	// After stops at x=3,4,3,1 the bolt has 6 half-squares left.
+	// Its cumulative return cost reaches 8 on the dragon's second cell,
+	// which the DOS end-of-line handler hits again despite the first hit.
+	if !b.specialAttack(a) || a.breaths != 2 || foe.HP != 20 || a.HP != 0 {
+		t.Fatalf("outgoing and reflected damage: target %d dragon %d", foe.HP, a.HP)
+	}
+}
+
+func TestAIPetrification(t *testing.T) {
+	a := &Actor{HP: 20, Enemy: true}
+	b, p := missileBattle(a)
+	*p = *party()[0]
+	a.Traits[83], a.aiTarget, p.Saves[1] = true, p, 21
+	b.specialAttack(a)
+	d, inventory, effects := p.dosFiles(0, [7]int{})
+	back, err := dosActor(d, inventory, effects)
+	if err != nil || d[0x10c] != 7 || !back.Stoned || back.Dead || back.HP != 0 || b.validSpellTarget(back, back, 3) {
+		t.Fatal("petrification must survive a DOS round trip and resist ordinary healing", err)
+	}
+}

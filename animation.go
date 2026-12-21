@@ -40,19 +40,10 @@ func combatSprite(id, frame, dir int) image.Image {
 	return orient(picture("comspr", 0, id, 0), mirror)
 }
 
-func bearing(dx, dy int) int {
-	if absInt(dx) > 2*absInt(dy) {
-		dy = 0
-	} else if absInt(dy) > 2*absInt(dx) {
-		dx = 0
-	}
-	return [3][3]int{{7, 0, 1}, {6, 0, 2}, {5, 4, 3}}[1+max(-1, min(1, dy))][1+max(-1, min(1, dx))]
-}
-
 func (b *Battle) animate(a, t *Actor, projectile int) {
 	dx, dy := t.X-a.X, t.Y-a.Y
 	if a != t {
-		a.facing = bearing(dx, dy)
+		a.facing = toward(a, t)
 		if a.Enemy != t.Enemy && t.Sleeping == 0 {
 			t.facing = (a.facing + 4) % 8
 		}

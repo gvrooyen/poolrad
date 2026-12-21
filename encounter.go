@@ -134,14 +134,25 @@ func (g *game) combat() {
 	g.fight = b
 	g.text = ""
 	auto := make([]bool, len(b.Actors))
+	for i, a := range b.Actors {
+		auto[i] = a.Controlled
+	}
 	b.show = func(mode string) {
-		if k := g.key(mode); k == "q" || k == " " {
+		switch g.key(mode) {
+		case "q", " ":
 			clear(auto)
+			for _, p := range g.Party {
+				if p.Morale < 128 && !p.active(36) {
+					p.Controlled = false
+				}
+			}
+		case "alt-m", "2":
+			b.quickMagic = !b.quickMagic
 		}
 	}
 	for !b.Done {
 		a := b.Actors[b.Turn]
-		computer := a.Enemy || a.Controlled || b.Turn >= len(g.Party) || a.active(36)
+		computer := a.Enemy || a.Morale >= 128 || b.Turn >= len(g.Party) || a.active(36) || a.autoCast
 		if auto[b.Turn] || computer {
 			b.show("auto")
 			if auto[b.Turn] || computer {
@@ -199,6 +210,8 @@ func (g *game) combat() {
 			for i := range auto {
 				auto[i] = true
 			}
+			a.initiative = 20
+			b.next()
 		case "alt-m":
 			b.quickMagic = !b.quickMagic
 			b.Log = "Magic off"

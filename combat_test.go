@@ -250,6 +250,7 @@ func TestCombatSpellsAndGuard(t *testing.T) {
 	c.Dex = 23
 	b := battle([]*Actor{c}, []*Actor{m}, rand.New(rand.NewSource(9)))
 	hp := c.HP
+	b.spellID, b.target = 3, c
 	b.Act("cast")
 	if c.countSpell(3) != 4 || c.HP <= hp || c.HP > c.MaxHP || b.Turn != 1 {
 		t.Fatal("cure failed or did not end turn")
@@ -261,8 +262,8 @@ func TestCombatSpellsAndGuard(t *testing.T) {
 	mage := p[4]
 	mage.Dex = 23
 	b = battle([]*Actor{mage}, []*Actor{m}, rand.New(rand.NewSource(9)))
-	// Quick avoids putting the caster inside Sleep's 3x3 area.
 	m.X, m.Y = mage.X+3, mage.Y
+	b.spellID, b.target = 21, m
 	b.Act("cast")
 	if mage.countSpell(21) != 2 || m.Sleeping == 0 || b.Turn != 0 || b.Round != 2 {
 		t.Fatal("sleep should skip opponent turn")

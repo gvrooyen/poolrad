@@ -32,6 +32,7 @@ func dosActor(ch, inventory, effects []byte) (*Actor, error) {
 		return nil, fmt.Errorf("invalid portrait for %s", p.Name)
 	}
 	p.Dead, p.Enemy, p.Controlled = ch[0x10c] == 6, ch[0x10e] != 0, ch[0x10f] != 0
+	p.Stoned = ch[0x10c] == 7
 	p.Items = items(inventory)
 	for _, it := range p.Items {
 		if 2+16*(int(it[46])+1) > len(missileTable()) {
@@ -219,6 +220,8 @@ func (p *Actor) dosFiles(index int, funds [7]int) ([]byte, []byte, []byte) {
 		d[0x10c], d[0x10d] = 4, 0
 		if p.Dead {
 			d[0x10c] = 6
+		} else if p.Stoned {
+			d[0x10c] = 7
 		}
 	}
 	if p.Enemy {
