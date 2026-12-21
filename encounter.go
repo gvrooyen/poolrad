@@ -11,6 +11,9 @@ func (g *game) setup(sprite, limit, pic int) {
 	g.pic = pic
 	g.head = int(g.Mem[0x6de1])
 	g.sprite = sprite
+	if sprite != 0 {
+		g.overhead = false
+	}
 	g.write(0x6dc0, limit)
 	x, y, d := g.position()
 	distance := 0
@@ -288,6 +291,7 @@ func (g *game) aim(action string) {
 	}
 	defer func() { b.target = nil }()
 	i := 0
+	centered := false
 	for {
 		t := targets[i]
 		b.target = t
@@ -299,13 +303,25 @@ func (g *game) aim(action string) {
 		} else if missileDistance(a, t) > 1 {
 			verb = "Out of reach"
 		}
-		b.Log = fmt.Sprintf("%s\nRange = %d\nTarget %d of %d", verb, missileDistance(a, t), i+1, len(targets))
+		b.Log = fmt.Sprintf("%s\nTarget %d of %d", verb, i+1, len(targets))
+		if centered {
+			b.target = a
+			b.Log = "Select a target"
+		}
 		switch g.key("aim") {
 		case "left", "up", "p":
 			i = (i + len(targets) - 1) % len(targets)
+			centered = false
 		case "right", "down", "n":
 			i = (i + 1) % len(targets)
+			centered = false
+		case "c":
+			centered = !centered
 		case "t", "enter":
+			if centered {
+				centered = false
+				continue
+			}
 			b.Act(action)
 			return
 		case "backspace", "e":

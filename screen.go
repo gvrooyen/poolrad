@@ -11,13 +11,13 @@ import (
 )
 
 var (
-	night = egaPalette[0]
-	brass = egaPalette[6]
-	green = egaPalette[10]
-	aqua  = egaPalette[11]
-	red   = egaPalette[12]
-	gold  = egaPalette[14]
-	white = egaPalette[15]
+	night   = egaPalette[0]
+	magenta = egaPalette[13]
+	green   = egaPalette[10]
+	aqua    = egaPalette[11]
+	red     = egaPalette[12]
+	gold    = egaPalette[14]
+	white   = egaPalette[15]
 )
 
 type canvas struct{ *image.RGBA }
@@ -116,7 +116,7 @@ func (g *game) scenery() image.Image {
 		g.mapView(c)
 		return scene
 	}
-	c.blit(view(disk, g.Walls, g.Geo, x, y, d*2), 0, 0, 88, 88)
+	c.blit(g.view(x, y, d), 0, 0, 88, 88)
 	distance := g.read(0x6dc1)
 	if g.pic != 255 && (g.sprite == 0 || distance == 0) {
 		if g.head != 255 {
@@ -144,27 +144,26 @@ func (g *game) scenery() image.Image {
 	return scene
 }
 func (g *game) mapView(c canvas) {
-	c.box(0, 0, 88, 88, night)
-	for y := range 16 {
-		for x := range 16 {
+	px, py, facing := g.position()
+	left, top := min(5, max(0, px-5)), min(5, max(0, py-5))
+	var tiles [20]image.Image
+	for y := range 11 {
+		for x := range 11 {
+			id := 4
 			for d := range 4 {
-				w, p := g.wall(x, y, d)
-				if w == 0 {
-					continue
+				if w, _ := g.wall(left+x, top+y, d); w != 0 {
+					id += 1 << d
 				}
-				col := brass
-				if p > 0 {
-					col = aqua
-				}
-				dx, dy := ahead(0, 0, d)
-				c.box(6+x*5+2*dx-2*absInt(dy), 6+y*5+2*dy-2*absInt(dx), 1+4*absInt(dy), 1+4*absInt(dx), col)
 			}
+			if left+x == px && top+y == py {
+				id = facing
+			}
+			if tiles[id] == nil {
+				tiles[id] = picture("8x8d", 1, 202, id)
+			}
+			c.blit(tiles[id], x*8, y*8, 8, 8)
 		}
 	}
-	x, y, d := g.position()
-	c.box(5+x*5, 5+y*5, 3, 3, gold)
-	dx, dy := ahead(0, 0, d)
-	c.box(6+x*5+2*dx, 6+y*5+2*dy, 1, 1, white)
 }
 func absInt(i int) int { return max(i, -i) }
 
@@ -252,6 +251,11 @@ func (g *game) render() *image.RGBA {
 	c.box(0, 0, 640, 400, night)
 	if g.sheet != nil {
 		g.drawSheet(c)
+	} else if g.fight != nil && g.fight.Won {
+		c.frame(0, 0, 39, 23)
+		for i, line := range lines(g.fight.Log, 38) {
+			c.glyphs(16, 48+16*i, 2, green, line)
+		}
 	} else if len(g.Geo) == 0 && g.Mem[base] == 0 {
 		c.blit(picture("title", 0, 2, 0), 0, 0, 640, 368)
 		if g.text != "" {
@@ -276,8 +280,10 @@ func (g *game) render() *image.RGBA {
 				c.glyphs(368, 48, 2, green, "Hitpoints")
 				c.glyphs(528, 48, 2, hpColor(a), fmt.Sprint(a.HP))
 				c.glyphs(368, 80, 2, green, fmt.Sprintf("AC %d", a.armorClass()))
-				for i, s := range lines(a.weaponName(), 16) {
-					c.glyphs(368, 112+i*16, 2, green, s)
+				if !a.Enemy || a.Look.Size != 0 {
+					for i, s := range lines(a.weaponName(), 16) {
+						c.glyphs(368, 112+i*16, 2, green, s)
+					}
 				}
 				if a.helpless() {
 					c.glyphs(368, 160, 2, white, "Helpless")
@@ -292,6 +298,9 @@ func (g *game) render() *image.RGBA {
 			}
 			if g.mode == "choice" && g.text != "" {
 				text = g.text
+			}
+			if g.mode == "aim" {
+				c.glyphs(0, 368, 2, green, fmt.Sprintf("Range = %d", missileDistance(b.Actors[b.Turn], b.target)))
 			}
 			for i, s := range lines(text, 16) {
 				if i >= 7 {
@@ -316,7 +325,7 @@ func (g *game) render() *image.RGBA {
 			detail := fmt.Sprintf("%d,%d %c %02d:%02d", x, y, "NESW"[d], g.Mem[0x49c9], g.Mem[0x49c8]*10+g.Mem[0x49c7])
 			if g.pic == 29 {
 				detail += " Camping"
-			} else if g.Mem[0x6dca]&1 != 0 {
+			} else if g.Mem[0x6dca]&1 != 0 && !g.looking {
 				detail += " Search"
 			}
 			c.glyphs(272, 240, 2, green, detail)
@@ -330,7 +339,7 @@ func (g *game) render() *image.RGBA {
 		if g.mode == "input" {
 			text += "  > " + g.input + "_"
 		}
-		rows := lines(text, 38)
+		rows := lines(text, 37)
 		if len(rows) <= 22-bottom {
 			for i, line := range rows {
 				c.glyphs(16, (bottom+1+i)*16, 2, green, line)
@@ -343,7 +352,7 @@ func (g *game) render() *image.RGBA {
 	}
 	g.commands(c)
 	// DOS toggles EGA registers 0 and 8 for the whole combat screen.
-	if g.fight != nil {
+	if g.fight != nil && !g.fight.Won && g.sheet == nil {
 		for i := 0; i < len(c.Pix); i += 4 {
 			p := c.Pix[i : i+3]
 			if p[0] == p[1] && p[1] == p[2] && (p[0] == 0 || p[0] == 85) {
@@ -385,8 +394,13 @@ func (g *game) roster(c canvas) {
 }
 
 func (g *game) commands(c canvas) {
-	items := []string{"Area", "View", "Encamp", "Search", "Look", "Cast"}
+	items := []string{"Area", "Cast", "View", "Encamp", "Search", "Look"}
+	prefix := ""
 	switch g.mode {
+	case "explore":
+		if g.outside() {
+			items = items[1:]
+		}
 	case "ending":
 		return
 	case "slots":
@@ -397,6 +411,11 @@ func (g *game) commands(c canvas) {
 		items = []string{"Next", "Prev", "Increase", "Decrease", "Keep", "Exit"}
 	case "choice":
 		items = g.options
+		if g.sheet != nil && g.sheet.viewing {
+			prefix = "View:"
+		} else if g.pic == 29 && g.sheet == nil && len(items) > 0 && items[0] == "Save" {
+			prefix = "Camp: "
+		}
 		if len(items) == 1 {
 			c.glyphs(0, 384, 2, white, "Press <Enter>/<Return> to continue")
 			return
@@ -412,7 +431,8 @@ func (g *game) commands(c canvas) {
 		}
 		items = append(items, "Quick", "Done")
 	case "aim":
-		items = []string{"Next", "Prev", "Target", "Exit"}
+		prefix = "Aim:"
+		items = []string{"Next", "Prev", "Target", "Center", "Exit"}
 	case "move":
 		c.glyphs(0, 384, 2, green, fmt.Sprintf("Move/Attack, Move Left = %d", g.fight.Moves/2))
 		return
@@ -440,10 +460,11 @@ func (g *game) commands(c canvas) {
 		seen[key] = true
 	}
 	scale := 2
-	if len(strings.Join(labels, " ")) > 40 {
+	if len(prefix)+len(strings.Join(labels, " ")) > 40 {
 		scale = 1
 	}
-	x, y := 0, 384
+	x, y := len(prefix)*8*scale, 384
+	c.glyphs(0, y, scale, magenta, prefix)
 	for i, s := range labels {
 		if s == "" {
 			continue
@@ -452,7 +473,7 @@ func (g *game) commands(c canvas) {
 			x, y = 0, y+8*scale
 		}
 		n := 1
-		if i == g.focus && (g.mode == "choice" || g.mode == "turn") {
+		if i == g.focus && g.mode == "choice" && (g.focus != 0 || prefix == "" && (g.sheet == nil || !g.sheet.inventory)) {
 			n = len(s)
 		}
 		c.glyphs(x, y, scale, white, s[:n])

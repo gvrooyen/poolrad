@@ -55,7 +55,7 @@ func (g *game) browse(action string) {
 	} else if action == "Take" {
 		list = &g.Loot
 	}
-	s := &characterSheet{plain: true}
+	s := &characterSheet{plain: true, inventory: action == "Items" && len(*list) > 0}
 	g.sheet = s
 	defer func() { g.text = ""; g.sheet = nil }()
 	i := 0
@@ -71,6 +71,13 @@ func (g *game) browse(action string) {
 				mark = "*"
 			}
 			row := fmt.Sprintf("%s %.32s", mark, item.Name())
+			if s.inventory {
+				ready := "No"
+				if item[52] != 0 {
+					ready = "Yes"
+				}
+				row = fmt.Sprintf("%-5s%.32s", ready, item.Name())
+			}
 			if action == "Buy" || action == "Sell" {
 				cost := item.Price()
 				if action == "Sell" {

@@ -39,8 +39,10 @@ func TestPictures(t *testing.T) {
 
 func TestViewDirections(t *testing.T) {
 	geo := make([]byte, 1026)
-	walls := [3]int{1, 3, 5}
-	empty := view(1, walls, geo, 7, 8, 0).(*image.Paletted)
+	g := &game{}
+	g.Geo, g.Walls = geo, [3]int{1, 3, 5}
+	g.Mem[block], g.Mem[0x49fd] = 1, 11
+	empty := g.view(7, 8, 0).(*image.Paletted)
 	if empty.Bounds() != image.Rect(0, 0, 88, 88) {
 		t.Fatal("wrong viewport dimensions")
 	}
@@ -53,7 +55,7 @@ func TestViewDirections(t *testing.T) {
 	for dir, value := range []byte{0x10, 1, 0x10, 1} {
 		i := 2 + 8*16 + 7 + 256*(dir/2)
 		geo[i] = value
-		img := view(1, walls, geo, 7, 8, dir*2).(*image.Paletted)
+		img := g.view(7, 8, dir).(*image.Paletted)
 		geo[i] = 0
 		if bytes.Equal(empty.Pix, img.Pix) || bytes.Contains(img.Pix, []byte{13}) {
 			t.Fatalf("missing wall or visible mask, direction %d", dir)
@@ -62,6 +64,14 @@ func TestViewDirections(t *testing.T) {
 			t.Fatalf("wall changed after rotation, direction %d", dir)
 		}
 		front = img.Pix
+	}
+	geo[514+8*16+7] = 0x80
+	g.Mem[0x49fe], g.Mem[0xc05f], g.Mem[0xc059] = 10, 8, 6
+	indoor := g.view(7, 8, 0).(*image.Paletted)
+	for y, want := range map[int]byte{42: 12, 43: 0, 44: 8, 46: 1} {
+		if indoor.ColorIndexAt(0, y) != want {
+			t.Errorf("wrong interior background at row %d", y)
+		}
 	}
 }
 

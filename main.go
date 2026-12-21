@@ -23,7 +23,16 @@ static void present(void) {
  SDL_RenderCopy(renderer,texture,NULL,NULL);
  SDL_RenderPresent(renderer);
 }
-static void display(void *pixels) { SDL_UpdateTexture(texture,NULL,pixels,640*4); present(); }
+static void upload(void *pixels) { SDL_UpdateTexture(texture,NULL,pixels,640*4); }
+// Reveal the text window without consuming the player's next command.
+static void reveal(int row, int col, int height) {
+ SDL_RenderClear(renderer);
+ SDL_RenderCopy(renderer,texture,NULL,NULL);
+ int y = row*height/25, bottom = (row+1)*height/25;
+ SDL_Rect masks[] = {{col*16,y,624-col*16,bottom-y}, {16,bottom,608,23*height/25-bottom}, {0,24*height/25,640,height/25}};
+ SDL_RenderFillRects(renderer,masks,3);
+ SDL_RenderPresent(renderer);
+}
 static int event(int timeout) {
  SDL_Event e;
  if (!SDL_WaitEventTimeout(&e,timeout)) return 0;
@@ -52,7 +61,25 @@ import (
 
 func interactive(g *game) string {
 	img := g.render()
-	C.display(unsafe.Pointer(&img.Pix[0]))
+	C.upload(unsafe.Pointer(&img.Pix[0]))
+	if g.printing && g.sheet == nil && g.fight == nil && g.ending == nil {
+		rows := lines(g.text, 37)
+		if len(rows) <= 6 {
+		printText:
+			for i, row := range rows {
+				for col := 0; col < len(row); col += 3 {
+					C.SDL_PumpEvents()
+					if C.SDL_HasEvent(C.SDL_KEYDOWN) != 0 || C.SDL_HasEvent(C.SDL_QUIT) != 0 {
+						break printText
+					}
+					C.reveal(C.int(17+i), C.int(1+col), C.int(img.Rect.Dy()))
+					time.Sleep(21 * time.Millisecond)
+				}
+			}
+		}
+	}
+	g.printing = false
+	C.present()
 	wait := -1
 	switch g.mode {
 	case "step", "swing", "effect", "flight":
@@ -85,7 +112,8 @@ func interactive(g *game) string {
 			if frames > 1 {
 				g.picFrame = (g.picFrame + 1) % frames
 				img = g.render()
-				C.display(unsafe.Pointer(&img.Pix[0]))
+				C.upload(unsafe.Pointer(&img.Pix[0]))
+				C.present()
 				frames, wait = g.pictureTimer()
 				continue
 			}

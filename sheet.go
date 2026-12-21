@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/binary"
 	"fmt"
 	"strings"
 )
@@ -10,6 +11,27 @@ var portraitBodies = [...]int{0, 1, 2, 3, 4, 7, 8, 18, 24, 26, 33, 35, 37}
 
 func (g *game) drawSheet(c canvas) {
 	s := g.sheet
+	if s.viewing {
+		g.drawView(c, s.hero)
+		return
+	}
+	if s.inventory && len(g.options) > 1 {
+		c.frame(0, 0, 39, 2)
+		c.frame(0, 2, 39, 23)
+		name := g.Party[g.Selected].Name + "'s"
+		c.glyphs(16, 16, 2, aqua, name)
+		c.glyphs(16*(2+len(name)), 16, 2, green, "Items")
+		c.glyphs(16, 48, 2, white, "Ready Item")
+		start := max(0, s.selected-17)
+		for i := start; i < min(start+18, len(s.list)); i++ {
+			col := green
+			if i == s.selected {
+				col = white
+			}
+			c.glyphs(32, 80+16*(i-start), 2, col, s.list[i])
+		}
+		return
+	}
 	c.frame(0, 0, 39, 19)
 	c.frame(0, 19, 39, 23)
 	switch {
@@ -64,6 +86,72 @@ func (g *game) drawSheet(c canvas) {
 			c.glyphs(16, 320+16*i, 2, green, line)
 		}
 	}
+}
+
+func (g *game) drawView(c canvas, a *Actor) {
+	c.frame(0, 0, 39, 23)
+	c.frame(27, 0, 39, 12)
+	if a.Look.Size != 0 {
+		c.blit(picture("head", 3, portraitHeads[a.Look.Head], 0), 448, 16, 176, 80)
+		c.blit(picture("body", 3, portraitBodies[a.Look.Body], 0), 448, 96, 176, 96)
+	} else {
+		c.blit(picture("cpic", g.disk(), a.Icon, 0), 488, 56, 96, 96)
+	}
+	c.glyphs(16, 16, 2, aqua, a.Name)
+	c.glyphs(16, 48, 2, white, fmt.Sprintf("%s %s Age %d", genders[a.Gender], raceNames[a.Race], a.Age))
+	c.glyphs(16, 64, 2, white, alignments[a.Alignment])
+	c.glyphs(16, 80, 2, white, classNames[a.Class])
+	for i, stat := range statNames[:6] {
+		value := fmt.Sprintf("%s %d", stat, a.Stats[i])
+		if i == 0 && a.Stats[6] != 0 {
+			value += fmt.Sprintf("(%02d)", a.Stats[6]%100)
+		}
+		c.glyphs(16, 112+16*i, 2, green, value)
+	}
+	row := 7
+	for i, coin := range []string{"Jewelry", "Gems", "Platinum", "Gold", "Electrum", "Silver", "Copper"} {
+		if amount := g.Money[6-i]; amount > 0 {
+			c.glyphs(192, row*16, 2, green, fmt.Sprintf("%8s %d", coin, amount))
+			row++
+		}
+	}
+	var levels []string
+	for _, level := range a.Levels {
+		if level > 0 {
+			levels = append(levels, fmt.Sprint(level))
+		}
+	}
+	c.glyphs(16, 240, 2, white, fmt.Sprintf("Level %-10sExp %d", strings.Join(levels, "/"), a.XP))
+	field := func(x, y int, label string, value any) {
+		c.glyphs(x*16, y*16, 2, white, label)
+		c.glyphs((x+len(label)+1)*16, y*16, 2, green, fmt.Sprint(value))
+	}
+	field(1, 17, "AC", a.armorClass())
+	field(1, 18, "HP", a.HP)
+	field(9, 17, "THAC0", a.THAC0)
+	damage := fmt.Sprintf("%dD%d", a.Dice[0], a.Sides[0])
+	if a.Bonus[0] != 0 {
+		damage += fmt.Sprintf("%+d", a.Bonus[0])
+	}
+	field(8, 18, "Damage", damage)
+	weight := 0
+	armor, shield := "None", "None"
+	for _, item := range a.Items {
+		weight += int(binary.LittleEndian.Uint16(item[0x37:])) * max(1, int(item[0x39]))
+		if item[52] != 0 {
+			switch missileTable().entry(item)[0] {
+			case 1:
+				shield = item.Name()
+			case 2:
+				armor = item.Name()
+			}
+		}
+	}
+	field(22, 17, "Gear weight", weight)
+	field(25, 18, "Movement", a.Move)
+	field(1, 20, "Weapon", a.weaponName())
+	field(2, 21, "Armor", armor)
+	field(1, 22, "Shield", shield)
 }
 
 func (a *Actor) drawStats(c canvas) {

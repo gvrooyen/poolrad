@@ -24,7 +24,9 @@ Start a new adventure if your Go save predates the spellbook system. Those saves
 | Up, Left, Right, Down | Walk forward, turn left, turn right, turn around |
 | Arrows, Enter, letters or numbers | Highlight and select a menu option |
 | A, L, S | Area map, look, search |
-| V, E | View party and equipment, encamp |
+| V, E | View the selected character, encamp |
+| N, I, J in View | Next character, inventory, quest journal |
+| Up, Down, R in inventory | Select an item and ready or unready it |
 | F2, F3 | Save or load Go slots A–J during exploration |
 | F4 | Export a new DOS save during exploration |
 | F5, F9 | Replace or restore the quicksave `phlan.gob` |
@@ -58,7 +60,7 @@ Readied scrolls appear under Cast when no memorized copy remains. A mage may nee
 | M, then arrows or keypad | Move or attack an adjacent foe. Use 1, 3, 7 and 9 for diagonals. E leaves movement mode. |
 | Enter on the main battle menu | Approach and attack the nearest reachable foe |
 | V | Ready equipment. For a bow, ready both the bow and arrows. |
-| A or C | Aim a weapon or cast a spell. For spells, select with N/P and confirm with C. N/P cycle targets, T confirms, E cancels. |
+| A or C | Aim a weapon or cast a spell. C toggles the view back to the attacker when aiming a weapon. For spells, select with N/P and confirm with C. N/P cycle targets, T confirms, E cancels. |
 | T on the main battle menu | Turn undead once per battle as a cleric |
 | D | Guard, delay, quit the turn, bandage a dying ally or change combat speed |
 | Q or Alt-Q | Automate this character or the entire party. Space returns control. |

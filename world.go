@@ -34,6 +34,7 @@ type game struct {
 	text, mode, input        string
 	options                  []string
 	focus, picFrame          int
+	printing, looking        bool
 	squarePixels             bool
 	stock                    []Item
 	coins                    [7]int
@@ -89,6 +90,7 @@ func (g *game) enter(id int) {
 	clear(g.Mem[0x6e79:0x6e83])
 	g.Mem[0x6de1] = 255
 	g.Mem[0x49e6] = 1
+	g.Mem[0xc059], g.Mem[0xc05f] = 0x41, 9
 	for _, a := range []int{0x6dd2, 0x6dd3, 0x49e5, 0x6dd5} {
 		g.Mem[a] = 0
 	}
@@ -125,6 +127,7 @@ func (g *game) advance(force bool) {
 	_, pass := g.wall(x, y, d)
 	if !force {
 		if pass == 0 {
+			playSound(7)
 			g.text = "The way is blocked."
 			return
 		}
@@ -146,6 +149,7 @@ func (g *game) advance(force bool) {
 			if choice == 2 {
 				caster.spendSpell(31) // Knock passes through without changing the lock.
 			} else if !g.unlock(pass, choice == 1) {
+				playSound(7)
 				g.text = "The lock holds."
 				return
 			} else {
@@ -160,13 +164,16 @@ func (g *game) advance(force bool) {
 	}
 	g.Mem[posX] = uint16(nx & 15)
 	g.Mem[posY] = uint16(ny & 15)
+	g.clearArt()
+	if force { // ECL relocates the party as part of the current step.
+		return
+	}
 	playSound(10)
 	if g.Mem[0x6dca]&1 != 0 {
 		g.advanceTime(10)
 	} else {
 		g.advanceTime(1)
 	}
-	g.clearArt()
 }
 func (g *game) move() {
 	x, y, d := g.position()
@@ -192,6 +199,16 @@ func (g *game) choose(options ...string) int {
 	defer func() { g.options = nil; g.focus = 0 }()
 	for {
 		key := g.key("choice")
+		if g.sheet != nil && g.sheet.inventory && len(options) > 1 {
+			switch key {
+			case "down":
+				key = "n"
+			case "up":
+				key = "p"
+			case "r":
+				return 0
+			}
+		}
 		switch key {
 		case "enter", " ":
 			return g.focus
@@ -213,6 +230,7 @@ func (g *game) choose(options ...string) int {
 }
 func (g *game) pause() { g.choose("Continue"); g.text = "" }
 func (g *game) say(s string) {
+	g.printing = true
 	g.text += s
 	if len(g.text) > 235 {
 		g.pause()
@@ -330,6 +348,9 @@ func (g *game) play() {
 		}
 		switch k {
 		case "left", "right", "down":
+			if k != "down" {
+				playSound(10)
+			}
 			g.Mem[direction] = (g.Mem[direction] + map[string]uint16{"left": 3, "right": 1, "down": 2}[k]) & 3
 			g.clearArt()
 		case "up":
@@ -347,9 +368,11 @@ func (g *game) play() {
 		case "l":
 			g.advanceTime(10)
 			s := g.Mem[0x6dca]
+			g.looking = s&1 == 0
 			g.Mem[0x6dca] = 1
 			g.run(1)
 			g.Mem[0x6dca] = s
+			g.looking = false
 			g.arrival()
 		case "v":
 			g.inspect()
@@ -381,16 +404,18 @@ func (g *game) play() {
 func (g *game) inspect() {
 	for {
 		p := g.Party[g.Selected]
-		g.text = fmt.Sprintf("%s   HP %d/%d   AC %d   XP %d\nParty funds: %d copper, %d silver, %d electrum, %d gold, %d platinum.\nSlums victories: %d / 25   Sokal Keep: %s", p.Name, p.HP, p.MaxHP, p.AC, p.XP, g.Money[0], g.Money[1], g.Money[2], g.Money[3], g.Money[4], min(25, g.Mem[0x4abb]), map[bool]string{true: "cleared", false: "uncleared"}[g.Mem[0x4aa7] >= 254])
-		switch g.choose("Exit", "Next", "Items", "Stats", "Loot") {
-		case 0:
-			g.text = ""
+		g.text = ""
+		g.sheet = &characterSheet{hero: p, viewing: true}
+		choice := g.choose("Items", "Next", "Stats", "Loot", "Journal", "Exit")
+		g.sheet = nil
+		switch choice {
+		case 5:
 			return
 		case 1:
 			g.Selected = (g.Selected + 1) % len(g.Party)
-		case 2:
+		case 0:
 			g.browse("Items")
-		case 3:
+		case 2:
 			if p.Look.Size != 0 {
 				g.sheet = &characterSheet{hero: p}
 				g.text = "Memorized: " + p.spellSummary()
@@ -400,8 +425,11 @@ func (g *game) inspect() {
 			}
 			g.text = fmt.Sprintf("%s    Level %d    THAC0 %d    Movement %d\nSTR %d/%02d   INT %d   WIS %d   DEX %d   CON %d   CHA %d\nMemorized: %s", p.Name, p.Level, p.THAC0, p.Move, p.Stats[0], p.Stats[6]%100, p.Stats[1], p.Stats[2], p.Stats[3], p.Stats[4], p.Stats[5], p.spellSummary())
 			g.pause()
-		case 4:
+		case 3:
 			g.browse("Take")
+		case 4:
+			g.text = fmt.Sprintf("Slums victories: %d / 25\nSokal Keep: %s", min(25, g.Mem[0x4abb]), map[bool]string{true: "cleared", false: "uncleared"}[g.Mem[0x4aa7] >= 254])
+			g.pause()
 		}
 	}
 }

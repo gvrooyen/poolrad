@@ -142,7 +142,7 @@ type Battle struct {
 }
 
 func (g *game) battle() *Battle {
-	b := &Battle{rng: g.rng, field: g.buildField(), Log: "A battle begins!", outdoors: g.Mem[0x49e6] == 0}
+	b := &Battle{rng: g.rng, field: g.buildField(), outdoors: g.Mem[0x49e6] == 0}
 	b.surprise, b.morale = int(g.Mem[0x6dcb]), min(100, int(g.Mem[0x6dc6]))
 	b.bonus, b.noMagic = int(g.Mem[0x6e72]), g.Mem[0x49e5] != 0
 	b.coins, b.loot = g.coins, g.stock
@@ -197,7 +197,7 @@ func (b *Battle) next() {
 					a.HP, a.recovery = min(a.MaxHP, a.recovery), 0
 				}
 			}
-			b.Log = fmt.Sprintf("Victory! %d XP per share", share)
+			b.Log = fmt.Sprintf("The party has won.\n\nEach character receives %d\n\nexperience points.", share)
 		} else if b.Fled {
 			b.Log = "The party has fled!"
 		} else {

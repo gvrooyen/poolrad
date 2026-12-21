@@ -7,12 +7,14 @@ import (
 )
 
 type characterSheet struct {
-	hero     *Actor
-	group    []*Actor
-	selected int
-	list     []string
-	title    string
-	plain    bool
+	hero      *Actor
+	group     []*Actor
+	selected  int
+	list      []string
+	title     string
+	plain     bool
+	viewing   bool
+	inventory bool
 }
 
 // Work on a separate roster until Begin. Leaving the editor must not

@@ -65,6 +65,10 @@ func (g *game) write(a, v int) {
 	switch a {
 	case direction:
 		v &= 3
+	case 0x49fb:
+		if v != 0 {
+			g.overhead = false
+		}
 	case 0x6e22, 0x6e24, 0x6e26:
 		if v > 128 {
 			g.Walls[(a-0x6e22)/2] = v & 127

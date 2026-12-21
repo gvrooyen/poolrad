@@ -360,13 +360,16 @@ func (g *game) campMenu() bool {
 	magic := false
 	for {
 		p := g.Party[g.Selected]
-		options := []string{"Exit", "Next", "View", "Magic", "Rest", "Save"}
+		options := []string{"Save", "View", "Magic", "Rest", "Next", "Exit"}
 		if magic {
 			options = []string{"Exit", "Next", "Cast", "Memorize", "Scribe", "Display", "Rest"}
 		}
 		if g.text == "" {
 			_, need := p.preparation()
-			g.text = fmt.Sprintf("Camp: %s    %02d:%02d\nPreparation: %dh %dm", p.Name, g.Mem[0x49c9], g.Mem[0x49c8]*10+g.Mem[0x49c7], need/60, need%60)
+			g.text = "\nThe party makes camp..."
+			if magic || need != 0 {
+				g.text = fmt.Sprintf("%s\nPreparation: %dh %dm", p.Name, need/60, need%60)
+			}
 		}
 		cmd := options[g.choose(options...)]
 		g.text = ""

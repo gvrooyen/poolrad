@@ -182,24 +182,38 @@ func (art *wallArt) piece(dst *image.Paletted, kind, wall, offset int) {
 	}
 }
 
-// view draws the 11x11-cell viewport only. Without ECL state use daylight,
-// the default horizon and floor, and the normal wrapping map boundary.
-func view(block int, walls [3]int, geo []byte, x, y, facing int) image.Image {
-	if len(geo) < 514 || facing < 0 || facing > 6 || facing%2 != 0 {
+// The event bit under the party selects the alternate ceiling colour.
+func (g *game) view(x, y, f int) image.Image {
+	if len(g.Geo) < 770 {
 		return nil
 	}
-	art := loadWallArt(block, walls)
+	art := loadWallArt(g.disk(), g.Walls)
+	alt := g.Geo[514+16*(y&15)+(x&15)] >> 7
+	sky := [...]byte{0, 15, 12, 11, 13, 10, 9, 14}[g.Mem[0x49fd+int(alt)]&7]
+	line, band, ground := byte(15), byte(7), byte(6)
+	switch g.Mem[0xc05f] {
+	case 8:
+		line, band = 0, 8
+	case 0x41:
+		line = 0
+	}
+	switch g.Mem[0xc059] {
+	case 11:
+		ground = 8
+	case 6:
+		ground = 1
+	}
 	dst := image.NewPaletted(image.Rect(0, 0, 88, 88), egaPalette)
 	for i := range dst.Pix {
 		switch row := i / dst.Stride; {
 		case row < 43:
-			dst.Pix[i] = 11
+			dst.Pix[i] = sky
 		case row == 43:
-			dst.Pix[i] = 15
+			dst.Pix[i] = line
 		case row < 46:
-			dst.Pix[i] = 7
+			dst.Pix[i] = band
 		default:
-			dst.Pix[i] = 6
+			dst.Pix[i] = ground
 		}
 	}
 	wrap := func(v int) int {
@@ -212,14 +226,16 @@ func view(block int, walls [3]int, geo []byte, x, y, facing int) image.Image {
 		return v
 	}
 	wall := func(p image.Point, dir int) int {
-		b := geo[2+wrap(p.Y)*16+wrap(p.X)+256*(dir/2)]
+		if (g.Area == 0 || g.Area == 10) && !p.In(image.Rect(0, 0, 16, 16)) {
+			return 0
+		}
+		b := g.Geo[2+wrap(p.Y)*16+wrap(p.X)+256*(dir/2)]
 		if dir%2 == 0 {
 			return int(b >> 4)
 		}
 		return int(b & 15)
 	}
 	// FUN_55a0_05fd: walk both halves of each depth, farthest first.
-	f := facing / 2
 	vectors := [...]image.Point{{0, -1}, {1, 0}, {0, 1}, {-1, 0}}
 	pos := image.Pt(x, y)
 	sides := [2]int{(f + 3) % 4, (f + 1) % 4}
