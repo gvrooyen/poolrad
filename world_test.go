@@ -57,6 +57,8 @@ func TestSaveRestore(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "test.gob")
 	g.Mem[0x4abb] = 17
 	g.Party[0].HP = 12
+	g.Party[4].Effects[19] = enchantment{Minutes: 13, Power: 4}
+	g.Party[4].Spells[0] = 128 | 15
 	g.Geo[770] = 43
 	if err := g.save(file); err != nil {
 		t.Fatal(err)
@@ -67,6 +69,9 @@ func TestSaveRestore(t *testing.T) {
 	}
 	if restored.Party[2].Cleric != 5 {
 		t.Fatal("cleric lost turning ability after reload")
+	}
+	if mage := restored.Party[4]; mage.Effects[19].Minutes != 13 || mage.Spells != g.Party[4].Spells || mage.countSpell(15) != 0 {
+		t.Fatal("reload changed Shield duration or pending memorization")
 	}
 	if restored.Geo[770] != 43 || restored.Party[0].HP != 12 || restored.Area != 20 || restored.Mem != g.Mem || restored.Party[0].Items[3].Name() != "Shield +1" {
 		t.Fatal("incomplete save")

@@ -204,6 +204,9 @@ func (g *game) field(c canvas) {
 	for y := range rows {
 		for x := range cols {
 			id := b.field[top+y][left+x]
+			if b.inCloud(left+x, top+y) && b.field.open(left+x, top+y) {
+				id = 30
+			}
 			if tiles[id] == nil {
 				tiles[id] = terrainTile(id, g.outside())
 			}
@@ -270,12 +273,19 @@ func (g *game) render() *image.RGBA {
 				c.glyphs(368, 16, 2, aqua, a.Name)
 				c.glyphs(368, 48, 2, green, "Hitpoints")
 				c.glyphs(528, 48, 2, hpColor(a), fmt.Sprint(a.HP))
-				c.glyphs(368, 80, 2, green, fmt.Sprintf("AC %d", a.AC))
+				c.glyphs(368, 80, 2, green, fmt.Sprintf("AC %d", a.armorClass()))
 				for i, s := range lines(a.weaponName(), 16) {
 					c.glyphs(368, 112+i*16, 2, green, s)
 				}
-				if a.Sleeping > 0 {
+				if a.helpless() {
 					c.glyphs(368, 160, 2, white, "Helpless")
+				} else {
+					for id, e := range a.Effects {
+						if e.Minutes != 0 {
+							c.glyphs(368, 160, 2, white, lines(spells[id].Name, 16)[0])
+							break
+						}
+					}
 				}
 			}
 			if g.mode == "choice" && g.text != "" {
@@ -358,13 +368,13 @@ func (g *game) roster(c canvas) {
 		}
 		y := 64 + i*16
 		c.glyphs(272, y, 2, col, p.Name)
-		c.glyphs(512, y, 2, green, fmt.Sprintf("%3d", p.AC))
+		c.glyphs(512, y, 2, green, fmt.Sprintf("%3d", p.armorClass()))
 		c.glyphs(576, y, 2, hpColor(p), fmt.Sprintf("%3d", p.HP))
 	}
 }
 
 func (g *game) commands(c canvas) {
-	items := []string{"Area", "View", "Encamp", "Search", "Look"}
+	items := []string{"Area", "View", "Encamp", "Search", "Look", "Cast"}
 	switch g.mode {
 	case "choice":
 		items = g.options
@@ -375,7 +385,7 @@ func (g *game) commands(c canvas) {
 	case "turn":
 		items = []string{"Move", "View", "Aim"}
 		a := g.fight.Actors[g.fight.Turn]
-		if !g.fight.noMagic && a.Cures+a.Sleeps > 0 {
+		if g.fight.canCast(a) && len(a.readySpells(true)) > 0 {
 			items = append(items, "Cast")
 		}
 		if a.Cleric > 0 && !a.usedTurn {

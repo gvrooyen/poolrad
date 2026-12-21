@@ -11,9 +11,10 @@ import (
 // Same keys as the interactive game. No teleportation or quest state edits.
 const tour = "........."
 const clerk = "!^^^.^^<^....."
-const slums = "!^>^<^^^^^^<^^^>^^c..ct.vnr.pr.eantctMQ.ve"
+const slums = "!^>^<^^^^^^<^^^>^^c..cct.vnr.pr.eantcctMQ.ve"
 const docks = "!^^<^^^>^^^^<^>^^^^^^^^<^>^<^.>^^^^.."
-const keep = "^^^<^^^^^!^^^^^^^^!^c.....tMQ."
+const keep = "^^^<^^^^^!^^^^^^^^!^^^^^^^^!^^^^^^^^!^^^^^^^^!^^^^^^^^"
+const prepare = "ennnnmm3n1eyrrc1cdee"
 
 func TestJourney(t *testing.T) {
 	keys := tour + clerk + slums + docks + keep
@@ -32,6 +33,17 @@ func TestJourney(t *testing.T) {
 		}
 		if g.fight != nil && g.fight.Won {
 			wins++
+		}
+		// Patrols arrive at a variable point along the keep corridor.
+		if g.Area == 21 && strings.Contains(g.text, "PACK OF UNDEAD") && g.mode == "choice" {
+			keys = "c"
+		}
+		if g.Area == 21 && g.mode == "turn" && keys == "" {
+			if g.fight.Actors[g.fight.Turn].Cleric > 0 {
+				keys = "tMQ." + prepare
+			} else {
+				keys = "."
+			}
 		}
 		if dir != "" {
 			out, e := os.Create(fmt.Sprintf("%s/%04d.png", dir, frame))
@@ -60,6 +72,10 @@ func TestJourney(t *testing.T) {
 			return ""
 		}
 		if keys == "" {
+			mage := g.Party[4]
+			if mage.countSpell(15) != 1 || mage.countSpell(19) != 0 || !mage.active(19) {
+				t.Fatal("camp preparation or Shield failed")
+			}
 			if !heardSlums || !heardKeep || wins != 2 || g.Area != 21 || g.Mem[0x4abb] != 1 || g.mode != "explore" {
 				t.Fatalf("journey ended in area %d, mode %s, %d wins, counter %d: %s", g.Area, g.mode, wins, g.Mem[0x4abb], g.text)
 			}

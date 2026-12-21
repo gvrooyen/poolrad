@@ -22,7 +22,7 @@ func (b *Battle) step(a *Actor, p image.Point) bool {
 		return false
 	}
 	for _, t := range b.Actors {
-		if t.Enemy != a.Enemy && !t.ran && t.HP > 0 && t.Sleeping == 0 && missileDistance(t, a) == 1 && max(absInt(t.X-p.X), absInt(t.Y-p.Y)) > 1 {
+		if t.Enemy != a.Enemy && !t.ran && t.HP > 0 && !t.helpless() && missileDistance(t, a) == 1 && max(absInt(t.X-p.X), absInt(t.Y-p.Y)) > 1 {
 			b.strike(t, a)
 			if a.HP == 0 {
 				return false
@@ -36,7 +36,7 @@ func (b *Battle) step(a *Actor, p image.Point) bool {
 		b.show("step")
 	}
 	for _, t := range b.Actors {
-		if t.Enemy != a.Enemy && t.Guarding && !t.ran && t.HP > 0 && t.Sleeping == 0 && missileDistance(t, a) == 1 {
+		if t.Enemy != a.Enemy && t.Guarding && !t.ran && t.HP > 0 && !t.helpless() && missileDistance(t, a) == 1 {
 			t.Guarding = false
 			b.strike(t, a)
 			if a.HP == 0 {
@@ -44,7 +44,8 @@ func (b *Battle) step(a *Actor, p image.Point) bool {
 			}
 		}
 	}
-	return true
+	b.breathe(a)
+	return !a.helpless()
 }
 
 func (b *Battle) dying() *Actor {
@@ -54,10 +55,6 @@ func (b *Battle) dying() *Actor {
 		}
 	}
 	return nil
-}
-
-func (b *Battle) sleepTarget(a, t *Actor) bool {
-	return a.Enemy != t.Enemy && !t.ran && t.HP > 0 && !t.ImmuneSleep && t.Sleeping == 0 && t.Level <= 5 && missileDistance(a, t) <= 3+a.Level && b.field.visible(a, t)
 }
 
 func (b *Battle) fireNearest(a *Actor) bool {

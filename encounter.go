@@ -116,9 +116,9 @@ func (g *game) combat() {
 	}
 	for !b.Done {
 		a := b.Actors[b.Turn]
-		if auto[b.Turn] || a.Enemy {
+		if auto[b.Turn] || a.Enemy || b.Turn >= len(g.Party) || a.active(36) {
 			b.show("auto")
-			if auto[b.Turn] || a.Enemy {
+			if auto[b.Turn] || a.Enemy || b.Turn >= len(g.Party) || a.active(36) {
 				b.Act("quick")
 			}
 			continue
@@ -192,6 +192,10 @@ func (g *game) combat() {
 		}
 	}
 	g.Mem[0x6e70], g.Mem[0x6e71], g.Mem[0x6e72] = 0, 0, 0
+	for _, p := range g.Party {
+		p.removeMagic(10)
+		p.ran = false
+	}
 	g.Mem[0x6de3], g.Mem[0x6de6] = 0, 0
 	g.Mem[0x6dc7] = 0
 	g.Mem[0x6dc8] = uint16(len(g.enemies))
@@ -213,19 +217,43 @@ func (g *game) combat() {
 func (g *game) aim(action string) {
 	b := g.fight
 	a := b.Actors[b.Turn]
+	if action == "cast" {
+		ids := a.readySpells(true)
+		if !b.canCast(a) || len(ids) == 0 {
+			b.Log = "Cannot cast"
+			return
+		}
+		defer func() { b.spellID = 0 }()
+		for i := 0; ; {
+			id := ids[i]
+			source := "Scroll"
+			if n := a.countSpell(id); n > 0 {
+				source = fmt.Sprintf("Ready: %d", n)
+			}
+			b.Log = fmt.Sprintf("Spell %d of %d\n%s\nLevel %d\n%s", i+1, len(ids), spells[id].Name, spells[id].Level, source)
+			switch g.choose("Cast", "Next", "Prev", "Exit") {
+			case 0:
+				b.spellID = id
+			case 1:
+				i = (i + 1) % len(ids)
+				continue
+			case 2:
+				i = (i + len(ids) - 1) % len(ids)
+				continue
+			case 3:
+				b.Log = "Cast cancelled"
+				return
+			}
+			break
+		}
+	}
 	var targets []*Actor
 	for _, t := range b.Actors {
-		if t.ran || !b.field.visible(a, t) {
-			continue
-		}
 		if action == "cast" {
-			if b.noMagic {
-				break
-			}
-			if !(a.Cures > 0 && !t.Enemy && !t.Dead && t.recovery == 0 && t.HP < t.MaxHP && missileDistance(a, t) <= 1 || a.Sleeps > 0 && b.sleepTarget(a, t)) {
+			if !b.validSpellTarget(a, t, b.spellID) {
 				continue
 			}
-		} else if !t.Enemy || t.HP == 0 {
+		} else if !t.Enemy || t.HP == 0 || t.ran || t.hiddenFrom(a) || !b.field.visible(a, t) {
 			continue
 		}
 		targets = append(targets, t)
@@ -241,10 +269,7 @@ func (g *game) aim(action string) {
 		b.target = t
 		verb := "Attack"
 		if action == "cast" {
-			verb = "Sleep"
-			if !t.Enemy {
-				verb = "Cure light wounds"
-			}
+			verb = spells[b.spellID].Name
 		} else if b.canShoot(a, t) {
 			verb = "Fire"
 		} else if missileDistance(a, t) > 1 {

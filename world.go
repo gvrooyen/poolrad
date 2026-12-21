@@ -39,6 +39,7 @@ type game struct {
 	enemies                  []*Actor
 	fight                    *Battle
 	speed                    int
+	restSteps                int
 	changed, ended, overhead bool
 }
 
@@ -124,23 +125,41 @@ func (g *game) advance(force bool) {
 		}
 		if pass > 1 {
 			g.text = "The door is locked."
-			choice := g.choose("Bash", "Pick", "Leave")
-			if choice == 2 {
+			options := []string{"Bash", "Pick"}
+			var caster *Actor
+			for _, p := range g.Party {
+				if p.countSpell(31) > 0 {
+					caster = p
+					options = append(options, "Knock")
+					break
+				}
+			}
+			choice := g.choose(append(options, "Leave")...)
+			if choice == len(options) {
 				return
 			}
-			if !g.unlock(pass, choice == 1) {
+			if choice == 2 {
+				caster.spendSpell(31) // Knock passes through without changing the lock.
+			} else if !g.unlock(pass, choice == 1) {
 				g.text = "The lock holds."
 				return
+			} else {
+				for _, side := range []int{d, d ^ 2} {
+					i := 770 + (y&15)*16 + (x & 15)
+					g.Geo[i] = g.Geo[i]&^(3<<(2*side)) | 1<<(2*side)
+					x, y = nx, ny
+				}
 			}
-			for _, side := range []int{d, d ^ 2} {
-				i := 770 + (y&15)*16 + (x & 15)
-				g.Geo[i] = g.Geo[i]&^(3<<(2*side)) | 1<<(2*side)
-				x, y = nx, ny
-			}
+			g.text = ""
 		}
 	}
 	g.Mem[posX] = uint16(nx & 15)
 	g.Mem[posY] = uint16(ny & 15)
+	if g.Mem[0x6dca]&1 != 0 {
+		g.advanceTime(10)
+	} else {
+		g.advanceTime(1)
+	}
 	g.clearArt()
 }
 func (g *game) move() {
@@ -240,7 +259,11 @@ func (g *game) play() {
 				g.Mem[direction] = d
 				g.run(0)
 				if !g.changed && !g.ended {
+					x, y := g.Mem[0x49c3], g.Mem[0x49c4]
 					g.travel()
+					if x != g.Mem[0x49c3] || y != g.Mem[0x49c4] {
+						g.advanceTime(720)
+					}
 					g.run(1)
 				}
 				g.arrival()
@@ -261,7 +284,10 @@ func (g *game) play() {
 			}
 		case "s":
 			g.Mem[0x6dca] ^= 1
+		case "c":
+			g.campCast()
 		case "l":
+			g.advanceTime(10)
 			s := g.Mem[0x6dca]
 			g.Mem[0x6dca] = 1
 			g.run(1)
@@ -300,7 +326,7 @@ func (g *game) inspect() {
 		case 2:
 			g.browse("Items")
 		case 3:
-			g.text = fmt.Sprintf("%s    Level %d    THAC0 %d    Movement %d\nSTR %d/%02d   INT %d   WIS %d   DEX %d   CON %d   CHA %d\nMemorized: Cure light wounds %d    Sleep %d", p.Name, p.Level, p.THAC0, p.Move, p.Stats[0], p.Stats[6]%100, p.Stats[1], p.Stats[2], p.Stats[3], p.Stats[4], p.Stats[5], p.Cures, p.Sleeps)
+			g.text = fmt.Sprintf("%s    Level %d    THAC0 %d    Movement %d\nSTR %d/%02d   INT %d   WIS %d   DEX %d   CON %d   CHA %d\nMemorized: %s", p.Name, p.Level, p.THAC0, p.Move, p.Stats[0], p.Stats[6]%100, p.Stats[1], p.Stats[2], p.Stats[3], p.Stats[4], p.Stats[5], p.spellSummary())
 			g.pause()
 		case 4:
 			g.browse("Take")
@@ -312,26 +338,11 @@ func (g *game) camp() {
 	if g.changed || g.ended {
 		return
 	}
-	if g.choose("Rest", "Leave") == 0 {
-		// Each rest check spans a script-defined number of five-minute steps.
-		if interval := g.read(0x6dd2); interval > 0 {
-			for range 96 / interval {
-				if g.rng.Intn(100) < g.read(0x6dd3) {
-					g.text = "The party is rudely interrupted!"
-					g.pause()
-					g.run(3)
-					return
-				}
-			}
-		}
-		if !g.changed && !g.ended {
-			for _, p := range g.Party {
-				if p.HP > 0 {
-					p.HP = min(p.MaxHP, p.HP+1)
-					p.Cures, p.Sleeps = p.CuresMax, p.SleepsMax
-				}
-			}
-			g.text = "Your party rests and recovers one hit point each."
-		}
+	g.clearPending()
+	interrupted := g.campMenu()
+	g.clearPending()
+	g.text = ""
+	if interrupted {
+		g.run(3)
 	}
 }

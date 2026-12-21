@@ -161,6 +161,45 @@ var thresholds = map[int][]int{
 	6: {0, 0, 1251, 2501, 5001, 10001, 20001, 42501, 70001, 110001},
 }
 
+func (g *game) trainMagic(p *Actor, level int) bool {
+	switch p.Class {
+	case 0:
+		counts := [...][3]int{{}, {1}, {2}, {2, 1}, {3, 2}, {3, 3, 1}, {3, 3, 2}}[level]
+		for i, count := range counts {
+			if count > 0 {
+				count += min([3]int{2, 2, 1}[i], max(0, p.Stats[2]-12-2*i))
+			}
+			p.Slots[i] = count
+		}
+		p.Cleric = level
+		for id := 1; id <= 55; id++ {
+			s := spells[id]
+			if !s.Mage && p.Slots[s.slot()] > 0 {
+				p.Known[id] = true
+			}
+		}
+	case 5:
+		counts := [...][3]int{{}, {1}, {2}, {2, 1}, {3, 2}, {4, 2, 1}, {4, 2, 2}}[level]
+		var ids []int
+		for id := 1; id <= 55; id++ {
+			s := spells[id]
+			if s.Mage && !p.Known[id] && counts[s.Level-1] > 0 {
+				ids = append(ids, id)
+			}
+		}
+		if len(ids) > 0 {
+			id := g.bookPick(p.Name+": learn one spell", ids)
+			if id == 0 {
+				return false
+			}
+			p.Known[id] = true
+		}
+		copy(p.Slots[3:], counts[:])
+		p.Mage = level
+	}
+	return true
+}
+
 func (g *game) training() {
 	for {
 		p := g.Party[g.Selected]
@@ -183,7 +222,12 @@ func (g *game) training() {
 			g.pause()
 			continue
 		}
+		funds := g.Money
 		if !g.pay(1000) {
+			continue
+		}
+		if !g.trainMagic(p, next) {
+			g.Money = funds
 			continue
 		}
 		p.Level++

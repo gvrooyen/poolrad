@@ -10,7 +10,7 @@ func TestPartyGear(t *testing.T) {
 	if len(p[0].Items) != 10 || p[0].Items[3].Name() != "Shield +1" || p[0].Items[3][0x34] != 1 || p[0].Stats[6] != 100 || p[0].Money != [7]int{0, 0, 0, 1, 132, 11, 1} {
 		t.Fatal("fighter inventory or stats")
 	}
-	if p[2].Money[4] != 333 || p[2].CuresMax != 5 || p[4].SleepsMax != 3 {
+	if p[2].Money[4] != 333 || p[2].Slots[0] != 5 || p[4].Slots[3] != 3 {
 		t.Fatal("money or spell counts")
 	}
 	a := p[3]

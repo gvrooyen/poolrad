@@ -9,27 +9,37 @@ import (
 )
 
 type Actor struct {
-	Name                            string
-	HP, MaxHP, AC, XP, X, Y, Icon   int
-	THAC0, Dex, Level, Move, Reward int
-	Dice, Sides, Bonus, Attacks     [2]int
-	Cures, Sleeps                   int
-	CuresMax, SleepsMax             int
-	Items                           []Item
-	Money, Stats                    [7]int
-	Saves                           [5]int
-	Skills                          [8]int
-	Alignment, Class, ClassMask     int
-	ImmuneSleep                     bool
-	Enemy, Guarding                 bool
-	Sleeping, initiative            int
-	facing, morale, bleeding        int
-	Dead                            bool
-	ran, delayed, turned            bool
-	Cleric, Undead                  int
-	remaining, hitBonus             int
-	usedTurn                        bool
-	recovery                        int
+	Name                              string
+	HP, MaxHP, AC, XP, X, Y, Icon     int
+	THAC0, Dex, Level, Move, Reward   int
+	Dice, Sides, Bonus, Attacks       [2]int
+	Mage, Kind, Size, Race, SaveBonus int
+	Spells                            [21]byte
+	Known                             [57]bool
+	Slots                             [6]int
+	Effects                           [57]enchantment
+	Traits                            [256]bool
+	Age                               int
+	Poisoned                          bool
+	Drained, LostHP                   int
+	Items                             []Item
+	Money, Stats                      [7]int
+	Saves                             [5]int
+	Skills                            [8]int
+	Alignment, Class, ClassMask       int
+	ImmuneSleep                       bool
+	Enemy, Guarding                   bool
+	Sleeping, initiative              int
+	facing, morale, bleeding          int
+	Dead                              bool
+	ran, delayed, turned              bool
+	Cleric, Undead                    int
+	remaining, hitBonus               int
+	usedTurn                          bool
+	recovery                          int
+	casting, priority                 int
+	readingScroll                     bool
+	castTarget                        *Actor
 }
 
 // Both SAV and MONCHA contain the calculated combat stats, including bonuses
@@ -50,15 +60,16 @@ func decodeActor(d []byte) *Actor {
 		a.Sides[i] = int(d[0x117+i])
 		a.Bonus[i] = int(int8(d[0x119+i]))
 	}
-	for _, id := range d[0x17:0x2c] {
-		switch id {
-		case 3:
-			a.Cures++
-		case 21:
-			a.Sleeps++
-		}
+	copy(a.Spells[:], d[0x17:0x2c])
+	for i := range a.Slots {
+		a.Slots[i] = int(d[0xb2+i])
 	}
-	a.CuresMax, a.SleepsMax = a.Cures, a.Sleeps
+	for id := 1; id < len(spells); id++ {
+		a.Known[id] = d[0x32+id] == 1
+	}
+	a.Mage, a.Kind, a.Size, a.Race = int(d[0x9b]), int(d[0x9f]), int(d[0x6c]), int(d[0x2e])
+	a.Age, a.SaveBonus = int(binary.LittleEndian.Uint16(d[0x30:])), int(int8(d[0x101]))
+	a.Drained, a.LostHP = int(d[0x74]), int(d[0x75])
 	a.Alignment, a.Class, a.ClassMask = int(d[0xa0]), int(d[0x2f]), int(d[0xb0])
 	for i := range a.Stats {
 		a.Stats[i] = int(d[0x10+i])
@@ -92,6 +103,9 @@ func monster(block, id int) *Actor {
 		a.Enemy = true
 		a.Icon = id
 		a.Items = items(record("monitm", block, id))
+		for data := record("monspc", block, id); len(data) >= 9; data = data[9:] {
+			a.Traits[data[0]] = true
+		}
 	} // LOAD_MONSTER may supply a different CPIC id.
 	return a
 }
@@ -106,19 +120,23 @@ type Battle struct {
 	surprise, morale, strength, bonus int
 	noMagic, quickMagic               bool
 	target                            *Actor
+	spellID                           int
+	clouds                            []cloud
+	outdoors, camp                    bool
 	pose                              combatPose
 	show                              func(string)
 	rng                               *rand.Rand
 }
 
 func (g *game) battle() *Battle {
-	b := &Battle{rng: g.rng, field: g.buildField(), Log: "A battle begins!"}
+	b := &Battle{rng: g.rng, field: g.buildField(), Log: "A battle begins!", outdoors: g.Mem[0x49e6] == 0}
 	b.surprise, b.morale = int(g.Mem[0x6dcb]), min(100, int(g.Mem[0x6dc6]))
 	b.bonus, b.noMagic = int(g.Mem[0x6e72]), g.Mem[0x49e5] != 0
 	g.Mem[0x6dcb] = 0
 	g.deploy(b)
 	for _, a := range b.Actors {
 		a.ran, a.delayed, a.turned, a.usedTurn = false, false, false, false
+		a.casting, a.castTarget, a.readingScroll = 0, nil, false
 		a.hitBonus = int(int8(g.Mem[0x6e71]))
 		if a.Enemy {
 			a.hitBonus = int(int8(g.Mem[0x6e70]))
@@ -186,6 +204,9 @@ func (b *Battle) next() {
 		}
 		if best == 0 {
 			b.Round++
+			if b.Round > 1 {
+				b.advanceMagic()
+			}
 			hp, total := 0, 0
 			for _, a := range b.Actors {
 				if a.Enemy {
@@ -205,6 +226,9 @@ func (b *Battle) next() {
 				if a.HP <= 0 || a.ran {
 					continue
 				}
+				if a.Traits[98] {
+					a.HP = min(a.MaxHP, a.HP+3)
+				}
 				adj := max(0, a.Dex-15) + min(0, a.Dex-6)
 				a.initiative = max(1, b.roll(1, 6)+adj)
 				if (!a.Enemy && b.surprise&1 != 0) || (a.Enemy && b.surprise&2 != 0) {
@@ -216,10 +240,22 @@ func (b *Battle) next() {
 			continue
 		}
 		a := b.Actors[b.Turn]
-		a.initiative = 0
+		a.priority, a.initiative = best, 0
 		a.Guarding = false
-		if a.Sleeping > 0 {
-			a.Sleeping--
+		if a.casting != 0 {
+			id, t := a.casting, a.castTarget
+			if b.canCast(a) && b.validSpellTarget(a, t, id) {
+				a.casting, a.castTarget = 0, nil
+				b.resolve(a, t, id)
+				a.readingScroll = false
+				b.next()
+				return
+			}
+			a.casting, a.castTarget, a.readingScroll = 0, nil, false
+			b.Log = a.Name + " loses a spell"
+			continue
+		}
+		if a.helpless() {
 			continue
 		}
 		if !a.delayed {
@@ -230,7 +266,7 @@ func (b *Battle) next() {
 			if m < 1 || m > 96 {
 				m = 1
 			}
-			b.Moves = 2 * m
+			b.Moves = a.speed(2 * m)
 			a.remaining = b.Moves
 		} else {
 			b.Moves = a.remaining
@@ -251,29 +287,34 @@ func (b *Battle) at(x, y int) *Actor {
 func inBattle(x, y int) bool { return x >= 0 && y >= 0 && x < BattleWidth && y < BattleHeight }
 
 func (b *Battle) strike(a, t *Actor) bool {
+	if t.hiddenFrom(a) {
+		b.Log = "Cannot see target"
+		return false
+	}
 	if a.rangedOnly() {
 		b.Log = "Ready a melee weapon"
 		return false
 	}
+	a.reveal()
 	b.animate(a, t, -1)
-	if t.Sleeping > 0 {
+	if t.helpless() {
 		b.hurt(a, t, t.HP+5)
 		return true
 	}
 	damage := 0
 	for hand, rate := range a.Attacks {
-		for range (rate + b.Round%2) / 2 {
+		for range (a.speed(rate) + b.Round%2) / 2 {
 			if a.Sides[hand] <= 0 {
 				continue
 			}
-			need := a.THAC0 - t.AC - a.hitBonus
+			need := a.toHit(t)
 			roll := b.roll(1, 20)
 			if roll == 20 || (roll != 1 && roll >= need) {
 				damage += max(1, b.roll(a.Dice[hand], a.Sides[hand])+a.Bonus[hand])
 			}
 		}
 	}
-	b.hurt(a, t, damage)
+	b.weaponHit(a, t, damage, false)
 	return true
 }
 
@@ -283,9 +324,15 @@ func (b *Battle) hurt(a, t *Actor, damage int) {
 		return
 	}
 	t.Sleeping = 0
+	t.removeMagic(21)
 	over := damage - t.HP
 	t.HP = max(0, -over)
 	b.Log = fmt.Sprintf("%s hits %s for %d", a.Name, t.Name, damage)
+	if t.casting != 0 {
+		t.casting, t.castTarget, t.initiative = 0, nil, 0
+		t.readingScroll = false
+		b.Log += ". Spell lost!"
+	}
 	if t.HP == 0 {
 		t.initiative = 0
 		t.Dead = over >= 10
@@ -324,7 +371,7 @@ func (b *Battle) pursue(a *Actor) {
 				queue = append(queue, q)
 				continue
 			}
-			if t.Enemy == a.Enemy {
+			if t.Enemy == a.Enemy || t.hiddenFrom(a) {
 				continue
 			}
 			var path []image.Point
@@ -346,70 +393,6 @@ func (b *Battle) pursue(a *Actor) {
 	}
 	a.Guarding = true
 	b.Log = a.Name + " guards"
-}
-
-func (b *Battle) cast(a *Actor) bool {
-	if b.noMagic {
-		return false
-	}
-	if a.Cures > 0 && (b.target == nil || b.target.Enemy == a.Enemy) {
-		var target *Actor
-		for _, t := range b.Actors {
-			if b.target != nil && b.target != t || t.ran || t.Dead || missileDistance(a, t) > 1 {
-				continue
-			}
-			if a.Enemy == t.Enemy && t.HP < t.MaxHP && t.recovery == 0 && b.field.visible(a, t) && (target == nil || target.MaxHP-target.HP < t.MaxHP-t.HP) {
-				target = t
-			}
-		}
-		if target != nil {
-			b.animate(a, target, -1)
-			a.Cures--
-			heal := min(target.MaxHP-target.HP, b.roll(1, 8))
-			if target.HP == 0 {
-				target.recovery += heal
-				target.bleeding = 0
-			} else {
-				target.HP += heal
-			}
-			b.Log = fmt.Sprintf("%s heals %s +%d", a.Name, target.Name, heal)
-			return true
-		}
-	}
-	if a.Sleeps > 0 && (b.target == nil || b.target.Enemy != a.Enemy) {
-		center := b.target
-		if center == nil {
-			for _, t := range b.Actors {
-				if b.sleepTarget(a, t) && (center == nil || missileDistance(a, t) < missileDistance(a, center)) {
-					center = t
-				}
-			}
-		}
-		if center == nil || !b.sleepTarget(a, center) {
-			return false
-		}
-		b.animate(a, center, 5)
-		pool, count := b.roll(4, 4), 0
-		for _, t := range append([]*Actor{center}, b.Actors...) {
-			if !b.sleepTarget(a, t) || missileDistance(center, t) > 2 {
-				continue
-			}
-			cost := [...]int{1, 1, 2, 4, 6, 10}[t.Level]
-			if cost <= pool {
-				pool -= cost
-				t.Sleeping = 3
-				b.Log = t.Name + " falls asleep"
-				b.effect(t, 9)
-				count++
-			}
-		}
-		if count > 0 {
-			a.Sleeps--
-			b.Log = fmt.Sprintf("%s casts Sleep on %d", a.Name, count)
-			return true
-		}
-	}
-	return false
 }
 
 func (b *Battle) Act(action string) {

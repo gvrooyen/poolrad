@@ -111,7 +111,7 @@ func TestCombatRecords(t *testing.T) {
 	if a := p[0]; a.Name != "HAPLO" || a.AC != -2 || a.THAC0 != 12 || a.Sides[0] != 8 || a.Bonus[0] != 7 {
 		t.Fatalf("equipped fighter: %+v", a)
 	}
-	if p[1].HP != 38 || p[1].MaxHP != 41 || p[2].Cures != 5 || p[4].Sleeps != 3 {
+	if p[1].HP != 38 || p[1].MaxHP != 41 || p[2].countSpell(3) != 5 || p[4].countSpell(21) != 3 {
 		t.Fatal("saved wounds or memorized spells not loaded")
 	}
 	if m := monster(1, 2); m == nil || m.Name != "GOBLIN GUARD" || m.HP != 4 || m.Reward != 15 || m.AC != 7 {
@@ -172,7 +172,7 @@ func TestCombatSpellsAndGuard(t *testing.T) {
 	b := battle([]*Actor{c}, []*Actor{m}, rand.New(rand.NewSource(9)))
 	hp := c.HP
 	b.Act("cast")
-	if c.Cures != 4 || c.HP <= hp || c.HP > c.MaxHP || b.Turn != 1 {
+	if c.countSpell(3) != 4 || c.HP <= hp || c.HP > c.MaxHP || b.Turn != 1 {
 		t.Fatal("cure failed or did not end turn")
 	}
 	b.Act("guard")
@@ -182,8 +182,10 @@ func TestCombatSpellsAndGuard(t *testing.T) {
 	mage := p[4]
 	mage.Dex = 23
 	b = battle([]*Actor{mage}, []*Actor{m}, rand.New(rand.NewSource(9)))
+	// Quick avoids putting the caster inside Sleep's 3x3 area.
+	m.X, m.Y = mage.X+3, mage.Y
 	b.Act("cast")
-	if mage.Sleeps != 2 || m.Sleeping == 0 || b.Turn != 0 || b.Round != 2 {
+	if mage.countSpell(21) != 2 || m.Sleeping == 0 || b.Turn != 0 || b.Round != 2 {
 		t.Fatal("sleep should skip opponent turn")
 	}
 }

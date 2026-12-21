@@ -69,7 +69,7 @@ type missileShot struct {
 // FUN_10ba_2e8b: a thrown weapon is its own ammunition; a sling needs none.
 func (b *Battle) missile(a, t *Actor) (missileShot, bool) {
 	var s missileShot
-	if a == nil || t == nil || a.ran || t.ran || a.HP <= 0 || a.Sleeping > 0 || t.HP <= 0 || a.Enemy == t.Enemy ||
+	if a == nil || t == nil || a.ran || t.ran || a.HP <= 0 || a.helpless() || t.HP <= 0 || a.Enemy == t.Enemy || t.hiddenFrom(a) ||
 		!inBattle(a.X, a.Y) || !inBattle(t.X, t.Y) {
 		return s, false
 	}
@@ -89,7 +89,10 @@ func (b *Battle) missile(a, t *Actor) (missileShot, bool) {
 			}
 		}
 	}
-	s.shots = (max(2, int(w[5])) + b.Round%2) / 2
+	s.shots = (a.speed(max(2, int(w[5]))) + b.Round%2) / 2
+	if s.shots == 0 {
+		return s, false
+	}
 	s.ammo = -1
 	switch {
 	case flags&0x10 != 0:
@@ -139,7 +142,7 @@ func (b *Battle) canShoot(a, t *Actor) bool {
 // THAC0 already includes weapon, ammunition and ability adjustments. Only
 // situational modifiers belong here (range bands: FUN_3aae_1b1e).
 func (s missileShot) hit(a, t *Actor, roll int) bool {
-	need := a.THAC0 - t.AC - a.hitBonus
+	need := a.toHit(t)
 	if t.Guarding {
 		need += 2
 	}
@@ -158,8 +161,9 @@ func (b *Battle) shoot(a, t *Actor) bool {
 	if !ok {
 		return false
 	}
+	a.reveal()
 	b.animate(a, t, s.projectile)
-	if t.Sleeping > 0 { // helpless: no counted attacks (FUN_3aae_1406)
+	if t.helpless() { // helpless: no counted attacks (FUN_3aae_1406)
 		b.hurt(a, t, t.HP+5)
 		return true
 	}
@@ -170,10 +174,10 @@ func (b *Battle) shoot(a, t *Actor) bool {
 			damage += max(1, b.roll(a.Dice[0], a.Sides[0])+a.Bonus[0])
 		}
 	}
+	b.weaponHit(a, t, damage, true)
 	if s.ammo >= 0 {
 		a.spendMissiles(s.ammo, used)
 	}
-	b.hurt(a, t, damage)
 	return true
 }
 
