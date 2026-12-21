@@ -1,0 +1,337 @@
+package main
+
+import (
+	"encoding/gob"
+	"fmt"
+	"math/rand"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+const (
+	posX      = 0xc04b
+	posY      = 0xc04c
+	direction = 0xc04d
+	block     = 0x6e12
+	base      = 0x9900
+)
+
+type World struct {
+	Mem            [65536]uint16
+	Area, Selected int
+	Walls          [3]int
+	Geo            []byte
+	Party          []*Actor
+	Money          [7]int
+	Loot           []Item
+}
+
+type game struct {
+	World
+	rng                      *rand.Rand
+	show                     func(*game) string
+	text, mode, input        string
+	options                  []string
+	stock                    []Item
+	coins                    [7]int
+	pic, head, sprite        int
+	enemies                  []*Actor
+	fight                    *Battle
+	speed                    int
+	changed, ended, overhead bool
+}
+
+func newGame(seed int64, show func(*game) string) *game {
+	g := &game{rng: rand.New(rand.NewSource(seed)), show: show, speed: 4}
+	g.Party = party()
+	for _, p := range g.Party {
+		for i, amount := range p.Money {
+			g.Money[i] += amount
+		}
+		p.Money = [7]int{}
+	}
+	g.Mem[block] = 3
+	g.clearArt()
+	return g
+}
+
+func (g *game) clearArt() { g.pic = 255; g.head = 255; g.sprite = 0 }
+func (g *game) position() (int, int, int) {
+	if g.outside() {
+		return int(g.Mem[0x49c3]), int(g.Mem[0x49c4]), int(g.Mem[direction]) & 3
+	}
+	return int(g.Mem[posX]), int(g.Mem[posY]), int(g.Mem[direction]) & 3
+}
+func (g *game) disk() int { return int(g.Mem[block]) }
+func (g *game) enter(id int) {
+	data := record("ecl", g.disk(), id)
+	if len(data) < 22 {
+		panic(fmt.Sprintf("missing ECL%d #%d", g.disk(), id))
+	}
+	g.Mem[0x49f2] = uint16(g.Area)
+	g.Area = id
+	g.changed = true
+	clear(g.Mem[base:0xb700])
+	for i, v := range data[2:] {
+		g.Mem[base+i] = uint16(v)
+	}
+	clear(g.Mem[0x4a00:0x4a20])
+	clear(g.Mem[0x6e79:0x6e83])
+	g.Mem[0x6de1] = 255
+	g.Mem[0x49e6] = 1
+	for _, a := range []int{0x6dd2, 0x6dd3, 0x49e5, 0x6dd5} {
+		g.Mem[a] = 0
+	}
+	g.clearArt()
+	g.overhead = false
+}
+func (g *game) arrival() {
+	for g.changed && !g.ended {
+		g.changed = false
+		for _, v := range []int{4, 0, 1} {
+			g.run(v)
+			if v == 4 && g.Area == 26 && g.Mem[0x4ab3] == 254 {
+				g.Mem[0x4aa2] = 255
+			}
+			if g.changed || g.ended {
+				break
+			}
+		}
+	}
+}
+
+func (g *game) wall(x, y, d int) (int, int) {
+	if len(g.Geo) < 1026 {
+		return 0, 1
+	}
+	i := 2 + 16*(y&15) + (x & 15)
+	w := int(g.Geo[i+256*(d/2)] >> ((1 - d%2) * 4) & 15)
+	if w == 0 {
+		return 0, 1
+	}
+	return w, int(g.Geo[i+768] >> (d * 2) & 3)
+}
+func ahead(x, y, d int) (int, int) { return x + [4]int{0, 1, 0, -1}[d], y + [4]int{-1, 0, 1, 0}[d] }
+func (g *game) advance(force bool) {
+	x, y, d := g.position()
+	nx, ny := ahead(x, y, d)
+	_, pass := g.wall(x, y, d)
+	if !force {
+		if pass == 0 {
+			g.text = "The way is blocked."
+			return
+		}
+		if pass > 1 {
+			g.text = "The door is locked."
+			choice := g.choose("Bash", "Pick", "Leave")
+			if choice == 2 {
+				return
+			}
+			if !g.unlock(pass, choice == 1) {
+				g.text = "The lock holds."
+				return
+			}
+			for _, side := range []int{d, d ^ 2} {
+				i := 770 + (y&15)*16 + (x & 15)
+				g.Geo[i] = g.Geo[i]&^(3<<(2*side)) | 1<<(2*side)
+				x, y = nx, ny
+			}
+		}
+	}
+	g.Mem[posX] = uint16(nx & 15)
+	g.Mem[posY] = uint16(ny & 15)
+	g.clearArt()
+}
+func (g *game) move() {
+	x, y, d := g.position()
+	nx, ny := ahead(x, y, d)
+	g.Mem[0x6dd5] = 0
+	if _, pass := g.wall(x, y, d); pass == 1 && (nx < 0 || ny < 0 || nx > 15 || ny > 15) {
+		g.Mem[0x6dd5] = 1
+	}
+	g.run(0)
+	if !g.changed && !g.ended {
+		g.Mem[0x49f0], g.Mem[0x49f1] = g.Mem[posX], g.Mem[posY]
+		if g.Mem[0x6dc9] < 255 {
+			g.advance(false)
+		}
+		g.Mem[0x6dc9] = 0
+		g.run(1)
+	}
+	g.arrival()
+}
+func (g *game) key(mode string) string { g.mode = mode; return g.show(g) }
+func (g *game) choose(options ...string) int {
+	g.options = options
+	defer func() { g.options = nil }()
+	for {
+		key := g.key("choice")
+		if key == "enter" {
+			return 0
+		}
+		for i, o := range options {
+			if fmt.Sprint(i+1) == key || len(key) == 1 && strings.HasPrefix(strings.ToLower(o), key) {
+				return i
+			}
+		}
+	}
+}
+func (g *game) pause() { g.choose("Continue"); g.text = "" }
+func (g *game) say(s string) {
+	g.text += s
+	if len(g.text) > 235 {
+		g.pause()
+	}
+}
+
+func (g *game) save(file string) error {
+	f, err := os.CreateTemp(filepath.Dir(file), ".phlan-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	err = gob.NewEncoder(f).Encode(g.World)
+	closeErr := f.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(f.Name(), file)
+}
+func (g *game) restore(file string) error {
+	f, err := os.Open(file)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	var w World
+	if err = gob.NewDecoder(f).Decode(&w); err != nil {
+		return err
+	}
+	if w.Selected < 0 || w.Selected >= len(w.Party) || len(w.Geo) != 1026 || w.Mem[base] != 1 {
+		return fmt.Errorf("invalid save")
+	}
+	g.World = w
+	g.clearArt()
+	g.enemies = nil
+	g.stock = nil
+	g.coins = [7]int{}
+	g.overhead = false
+	return nil
+}
+func (g *game) play() {
+	if g.choose("Begin", "Load") == 0 {
+		g.enter(0)
+		g.arrival()
+	} else if err := g.restore("phlan.gob"); err != nil {
+		g.text = err.Error()
+		g.pause()
+		g.enter(0)
+		g.arrival()
+	}
+	for !g.ended {
+		k := g.key("explore")
+		g.text = ""
+		if g.outside() {
+			if d, ok := map[string]uint16{"up": 0, "right": 1, "down": 2, "left": 3}[k]; ok {
+				g.Mem[direction] = d
+				g.run(0)
+				if !g.changed && !g.ended {
+					g.travel()
+					g.run(1)
+				}
+				g.arrival()
+				continue
+			}
+		}
+		switch k {
+		case "left", "right", "down":
+			g.Mem[direction] = (g.Mem[direction] + map[string]uint16{"left": 3, "right": 1, "down": 2}[k]) & 3
+			g.clearArt()
+		case "up":
+			g.move()
+		case "a":
+			if g.Mem[0x49fb] == 0 {
+				g.overhead = !g.overhead
+			} else {
+				g.text = "Not here."
+			}
+		case "s":
+			g.Mem[0x6dca] ^= 1
+		case "l":
+			s := g.Mem[0x6dca]
+			g.Mem[0x6dca] = 1
+			g.run(1)
+			g.Mem[0x6dca] = s
+			g.arrival()
+		case "v":
+			g.inspect()
+		case "e":
+			g.camp()
+			g.arrival()
+		case "f5":
+			g.text = "Game saved."
+			if e := g.save("phlan.gob"); e != nil {
+				g.text = e.Error()
+			}
+		case "f9":
+			g.text = "Game restored."
+			if e := g.restore("phlan.gob"); e != nil {
+				g.text = e.Error()
+			}
+		}
+	}
+	g.key("end")
+}
+
+func (g *game) inspect() {
+	for {
+		p := g.Party[g.Selected]
+		g.text = fmt.Sprintf("%s   HP %d/%d   AC %d   XP %d\nParty funds: %d copper, %d silver, %d electrum, %d gold, %d platinum.\nSlums victories: %d / 25   Sokal Keep: %s", p.Name, p.HP, p.MaxHP, p.AC, p.XP, g.Money[0], g.Money[1], g.Money[2], g.Money[3], g.Money[4], min(25, g.Mem[0x4abb]), map[bool]string{true: "cleared", false: "uncleared"}[g.Mem[0x4aa7] >= 254])
+		switch g.choose("Exit", "Next", "Items", "Stats", "Loot") {
+		case 0:
+			g.text = ""
+			return
+		case 1:
+			g.Selected = (g.Selected + 1) % len(g.Party)
+		case 2:
+			g.browse("Items")
+		case 3:
+			g.text = fmt.Sprintf("%s    Level %d    THAC0 %d    Movement %d\nSTR %d/%02d   INT %d   WIS %d   DEX %d   CON %d   CHA %d\nMemorized: Cure light wounds %d    Sleep %d", p.Name, p.Level, p.THAC0, p.Move, p.Stats[0], p.Stats[6]%100, p.Stats[1], p.Stats[2], p.Stats[3], p.Stats[4], p.Stats[5], p.Cures, p.Sleeps)
+			g.pause()
+		case 4:
+			g.browse("Take")
+		}
+	}
+}
+func (g *game) camp() {
+	g.run(2)
+	if g.changed || g.ended {
+		return
+	}
+	if g.choose("Rest", "Leave") == 0 {
+		// Each rest check spans a script-defined number of five-minute steps.
+		if interval := g.read(0x6dd2); interval > 0 {
+			for range 96 / interval {
+				if g.rng.Intn(100) < g.read(0x6dd3) {
+					g.text = "The party is rudely interrupted!"
+					g.pause()
+					g.run(3)
+					return
+				}
+			}
+		}
+		if !g.changed && !g.ended {
+			for _, p := range g.Party {
+				if p.HP > 0 {
+					p.HP = min(p.MaxHP, p.HP+1)
+					p.Cures, p.Sleeps = p.CuresMax, p.SleepsMax
+				}
+			}
+			g.text = "Your party rests and recovers one hit point each."
+		}
+	}
+}

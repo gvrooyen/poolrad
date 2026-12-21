@@ -1,0 +1,206 @@
+package main
+
+import (
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+)
+
+// Aim and the combat HUD ask repeatedly about the same immutable ITEMS data.
+var missileTable = sync.OnceValue(func() itemTable {
+	data, _ := os.ReadFile("items")
+	return data
+})
+
+func (a *Actor) readyWeapon() (int, []byte) {
+	table := missileTable()
+	weapon := -1
+	var entry []byte
+	for i, it := range a.Items {
+		if it[0x34] == 0 {
+			continue
+		}
+		if 2+16*(int(it[0x2e])+1) > len(table) {
+			return -1, nil
+		}
+		if t := table.entry(it); t[0] == 0 {
+			weapon, entry = i, t // last readied weapon, as in gear
+		}
+	}
+	return weapon, entry
+}
+
+func (a *Actor) weaponName() string {
+	i, _ := a.readyWeapon()
+	if i < 0 {
+		return "Unarmed"
+	}
+	return a.Items[i].Name()
+}
+
+func (a *Actor) rangedOnly() bool {
+	i, w := a.readyWeapon()
+	return i >= 0 && w[12] > 1 && w[14]&0x10 == 0
+}
+
+func (a *Actor) readyMelee() {
+	table := missileTable()
+	for i, it := range a.Items {
+		w := table.entry(it)
+		if w[0] == 0 && w[12] <= 1 && a.Ready(i) == nil {
+			return
+		}
+	}
+	i, _ := a.readyWeapon()
+	_ = a.Ready(i)
+}
+
+func missileDistance(a, t *Actor) int {
+	dx, dy := absInt(t.X-a.X), absInt(t.Y-a.Y)
+	return max(dx, dy) + min(dx, dy)/2 // diagonals cost three half-squares
+}
+
+type missileShot struct {
+	ammo, projectile, shots, distance, reach int
+}
+
+// FUN_10ba_2e8b: a thrown weapon is its own ammunition; a sling needs none.
+func (b *Battle) missile(a, t *Actor) (missileShot, bool) {
+	var s missileShot
+	if a == nil || t == nil || a.ran || t.ran || a.HP <= 0 || a.Sleeping > 0 || t.HP <= 0 || a.Enemy == t.Enemy ||
+		!inBattle(a.X, a.Y) || !inBattle(t.X, t.Y) {
+		return s, false
+	}
+	i, w := a.readyWeapon()
+	if i < 0 || w[12] <= 1 || a.Sides[0] <= 0 {
+		return s, false
+	}
+	s.distance, s.reach = missileDistance(a, t), int(w[12])-1
+	if s.distance <= 1 || s.distance > s.reach || !b.field.visible(a, t) {
+		return s, false
+	}
+	flags := w[14]
+	if flags&0x14 != 0x14 { // STR throwers can throw past an adjacent foe
+		for _, other := range b.Actors {
+			if other.Enemy != a.Enemy && !other.ran && other.HP > 0 && missileDistance(a, other) == 1 {
+				return s, false
+			}
+		}
+	}
+	s.shots = (max(2, int(w[5])) + b.Round%2) / 2
+	s.ammo = -1
+	switch {
+	case flags&0x10 != 0:
+		s.ammo = i
+	case flags&0x81 != 0:
+		kind := byte(73) // arrows
+		if flags&0x80 != 0 {
+			kind = 28 // quarrels
+		}
+		for j, it := range a.Items {
+			if it[0x34] != 0 && it[0x2e] == kind && it[0x39] > 0 {
+				s.ammo = j
+			}
+		}
+		if s.ammo < 0 {
+			return s, false
+		}
+	case flags == 0x0a:
+		s.projectile = 8
+		if a.Items[i][0x2e] != 47 {
+			s.projectile = 7
+		}
+		return s, true
+	default:
+		return s, false
+	}
+	ammo := a.Items[s.ammo]
+	s.shots = min(s.shots, max(1, int(ammo[0x39])))
+	switch ammo[0x2e] {
+	case 9, 21, 28, 31, 73:
+		s.projectile = 0 // directional arrow
+	case 2, 7, 20:
+		s.projectile = 3
+	case 85, 86:
+		s.projectile = 4
+	default:
+		s.projectile = 7
+	}
+	return s, true
+}
+
+func (b *Battle) canShoot(a, t *Actor) bool {
+	_, ok := b.missile(a, t)
+	return ok
+}
+
+// THAC0 already includes weapon, ammunition and ability adjustments. Only
+// situational modifiers belong here (range bands: FUN_3aae_1b1e).
+func (s missileShot) hit(a, t *Actor, roll int) bool {
+	need := a.THAC0 - t.AC - a.hitBonus
+	if t.Guarding {
+		need += 2
+	}
+	band := s.reach / 3
+	if s.distance > band {
+		need += 2
+	}
+	if s.distance > 2*band {
+		need += 3
+	}
+	return roll == 20 || (roll != 1 && roll >= need)
+}
+
+func (b *Battle) shoot(a, t *Actor) bool {
+	s, ok := b.missile(a, t)
+	if !ok {
+		return false
+	}
+	b.animate(a, t, s.projectile)
+	if t.Sleeping > 0 { // helpless: no counted attacks (FUN_3aae_1406)
+		b.hurt(a, t, t.HP+5)
+		return true
+	}
+	damage, used := 0, 0
+	for used < s.shots && damage < t.HP {
+		used++
+		if s.hit(a, t, b.roll(1, 20)) {
+			damage += max(1, b.roll(a.Dice[0], a.Sides[0])+a.Bonus[0])
+		}
+	}
+	if s.ammo >= 0 {
+		a.spendMissiles(s.ammo, used)
+	}
+	b.hurt(a, t, damage)
+	return true
+}
+
+func (a *Actor) spendMissiles(i, used int) {
+	it := &a.Items[i]
+	if int(it[0x39]) > used {
+		// DOS caches names such as "40 Arrows +1" including the count.
+		name, counted := strings.CutPrefix(it.Name(), strconv.Itoa(int(it[0x39]))+" ")
+		it[0x39] -= byte(used)
+		if counted {
+			it[0] = 0 // use the singular item words for the last missile
+			if it[0x39] > 1 {
+				it[0] = byte(copy(it[1:42], strconv.Itoa(int(it[0x39]))+" "+name))
+			}
+		}
+		return
+	}
+	if it[0x3e] == 0x89 { // Spiritual Hammer
+		return
+	}
+	// As in Ready, preserve saved modifiers not due to the expended gear.
+	table := missileTable()
+	old := a.gear(table, a.Items)
+	a.Items = slices.Delete(a.Items, i, i+1)
+	next := a.gear(table, a.Items)
+	a.THAC0 += old.hit - next.hit
+	a.Dice[0] += next.dice - old.dice
+	a.Sides[0] += next.sides - old.sides
+	a.Bonus[0] += next.bonus - old.bonus
+}

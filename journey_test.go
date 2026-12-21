@@ -1,0 +1,80 @@
+package main
+
+import (
+	"fmt"
+	"image/png"
+	"os"
+	"strings"
+	"testing"
+)
+
+// Same keys as the interactive game. No teleportation or quest state edits.
+const tour = "........."
+const clerk = "!^^^.^^<^....."
+const slums = "!^>^<^^^^^^<^^^>^^c..ct.vnr.pr.eantctMQ.ve"
+const docks = "!^^<^^^>^^^^<^>^^^^^^^^<^>^<^.>^^^^.."
+const keep = "^^^<^^^^^!^^^^^^^^!^c.....tMQ."
+
+func TestJourney(t *testing.T) {
+	keys := tour + clerk + slums + docks + keep
+	dir := os.Getenv("PHLAN_FRAMES")
+	frame, wins := 0, 0
+	var heardSlums, heardKeep bool
+	game := newGame(42, func(g *game) string {
+		if g.mode == "end" {
+			return ""
+		}
+		if strings.Contains(g.text, "SLUMS IMMEDIATELY") {
+			heardSlums = true
+		}
+		if strings.Contains(g.text, "SOKAL KEEP ON THORN ISLAND") {
+			heardKeep = true
+		}
+		if g.fight != nil && g.fight.Won {
+			wins++
+		}
+		if dir != "" {
+			out, e := os.Create(fmt.Sprintf("%s/%04d.png", dir, frame))
+			if e != nil {
+				t.Fatal(e)
+			}
+			if e = png.Encode(out, g.render()); e != nil {
+				t.Fatal(e)
+			}
+			out.Close()
+		}
+		if testing.Verbose() {
+			x, y, d := g.position()
+			text := g.text
+			if g.fight != nil {
+				text = g.fight.Actors[g.fight.Turn].Name + ": " + g.fight.Log
+			}
+			fmt.Printf("%04d %d:%d %d,%d,%d %s %s\n", frame, g.disk(), g.Area, x, y, d, g.mode, strings.ReplaceAll(text, "\n", " "))
+		}
+		frame++
+		if frame > 3000 {
+			t.Fatal("journey stalled")
+		}
+		switch g.mode {
+		case "auto", "delay", "step", "swing", "effect", "flight", "fall":
+			return ""
+		}
+		if keys == "" {
+			if !heardSlums || !heardKeep || wins != 2 || g.Area != 21 || g.Mem[0x4abb] != 1 || g.mode != "explore" {
+				t.Fatalf("journey ended in area %d, mode %s, %d wins, counter %d: %s", g.Area, g.mode, wins, g.Mem[0x4abb], g.text)
+			}
+			g.ended = true
+			return ""
+		}
+		k := keys[:1]
+		keys = keys[1:]
+		if v := map[string]string{".": "enter", "^": "up", "<": "left", ">": "right", "!": "down", "M": "alt-m", "Q": "alt-q"}[k]; v != "" {
+			return v
+		}
+		return k
+	})
+	game.play()
+	if keys != "" || wins != 2 {
+		t.Fatal("premature end")
+	}
+}

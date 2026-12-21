@@ -1,0 +1,433 @@
+package main
+
+import (
+	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
+	"strings"
+
+	xdraw "golang.org/x/image/draw"
+)
+
+var (
+	night = egaPalette[0]
+	brass = egaPalette[6]
+	green = egaPalette[10]
+	aqua  = egaPalette[11]
+	red   = egaPalette[12]
+	gold  = egaPalette[14]
+	white = egaPalette[15]
+)
+
+type canvas struct{ *image.RGBA }
+
+func (c canvas) box(x, y, w, h int, col color.Color) {
+	draw.Draw(c, image.Rect(x, y, x+w, y+h), image.NewUniform(col), image.Point{}, draw.Src)
+}
+
+// Inclusive coordinates on the DOS 40 by 25 text grid.
+func (c canvas) frame(left, top, right, bottom int) {
+	corner := picture("8x8d", 1, 202, 20)
+	vertical := picture("8x8d", 1, 202, 21)
+	horizontal := picture("8x8d", 1, 202, 22)
+	for _, x := range []int{left, right} {
+		for y := top + 1; y < bottom; y++ {
+			c.blit(vertical, x*16, y*16, 16, 16)
+		}
+	}
+	for _, y := range []int{top, bottom} {
+		for x := left; x <= right; x++ {
+			tile := horizontal
+			if x == left || x == right {
+				tile = corner
+			}
+			c.blit(tile, x*16, y*16, 16, 16)
+		}
+	}
+}
+func (c canvas) label(x, y int, col color.Color, text string) {
+	c.glyphs(x, y+2, 1, col, text)
+}
+
+// 8X8D1 #201 uses six-bit screen codes, not ASCII. After Z come
+// frame pieces, so use parentheses for the interface's key hints.
+func (c canvas) glyphs(x, y, scale int, col color.Color, text string) {
+	font := record("8x8d", 1, 201)
+	for _, ch := range strings.ToUpper(text) {
+		switch {
+		case ch >= 'A' && ch <= 'Z':
+			ch -= '@'
+		case ch == '[':
+			ch = '('
+		case ch == ']':
+			ch = ')'
+		case ch == '_':
+			ch = '-'
+		case ch < ' ' || ch > '@':
+			ch = '?'
+		}
+		for row, bits := range font[ch*8 : ch*8+8] {
+			for i := range 8 {
+				if bits&(128>>i) != 0 {
+					if scale == 1 {
+						c.Set(x+i, y+row, col)
+					} else {
+						c.box(x+i*scale, y+row*scale, scale, scale, col)
+					}
+				}
+			}
+		}
+		x += 8 * scale
+	}
+}
+func (c canvas) blit(img image.Image, x, y, w, h int) {
+	if img != nil {
+		xdraw.NearestNeighbor.Scale(c, image.Rect(x, y, x+w, y+h), img, img.Bounds(), draw.Over, nil)
+	}
+}
+func lines(s string, width int) []string {
+	var result []string
+	for _, p := range strings.Split(s, "\n") {
+		line := ""
+		for _, word := range strings.Fields(p) {
+			if len(line)+len(word)+1 > width && line != "" {
+				result = append(result, line)
+				line = ""
+			}
+			if line != "" {
+				line += " "
+			}
+			line += word
+		}
+		result = append(result, line)
+	}
+	return result
+}
+func (g *game) scenery() image.Image {
+	if g.outside() && g.pic == 255 && g.sprite == 0 {
+		return g.landscape()
+	}
+	x, y, d := g.position()
+	disk := g.disk()
+	scene := image.NewRGBA(image.Rect(0, 0, 88, 88))
+	c := canvas{scene}
+	if g.overhead && g.pic == 255 && g.sprite == 0 {
+		g.mapView(c)
+		return scene
+	}
+	c.blit(view(disk, g.Walls, g.Geo, x, y, d*2), 0, 0, 88, 88)
+	distance := g.read(0x6dc1)
+	if g.pic != 255 && (g.sprite == 0 || distance == 0) {
+		if g.head != 255 {
+			h, b := picture("head", disk, g.head, 0), picture("body", disk, g.pic, 0)
+			if h != nil && b != nil {
+				c.blit(h, 0, 0, 88, 40)
+				c.blit(b, 0, 40, 88, 48)
+				return scene
+			}
+		}
+		if p := picture("pic", disk, g.pic, 0); p != nil {
+			c.blit(p, 0, 0, 88, 88)
+			return scene
+		}
+	}
+	if g.sprite != 0 {
+		if p, ok := picture("sprit", disk, g.sprite, distance).(*image.Paletted); ok {
+			p.Palette = append(color.Palette(nil), p.Palette...)
+			p.Palette[0] = color.Transparent
+			p.Palette[13] = color.Black
+			w, h := p.Rect.Dx(), p.Rect.Dy()
+			c.blit(p, (88-w)/2, 8, w, h)
+		}
+	}
+	return scene
+}
+func (g *game) mapView(c canvas) {
+	c.box(0, 0, 88, 88, night)
+	for y := range 16 {
+		for x := range 16 {
+			for d := range 4 {
+				w, p := g.wall(x, y, d)
+				if w == 0 {
+					continue
+				}
+				col := brass
+				if p > 0 {
+					col = aqua
+				}
+				dx, dy := ahead(0, 0, d)
+				c.box(6+x*5+2*dx-2*absInt(dy), 6+y*5+2*dy-2*absInt(dx), 1+4*absInt(dy), 1+4*absInt(dx), col)
+			}
+		}
+	}
+	x, y, d := g.position()
+	c.box(5+x*5, 5+y*5, 3, 3, gold)
+	dx, dy := ahead(0, 0, d)
+	c.box(6+x*5+2*dx, 6+y*5+2*dy, 1, 1, white)
+}
+func absInt(i int) int { return max(i, -i) }
+
+func terrainTile(id byte, outside bool) image.Image {
+	switch {
+	case id >= 26 && id <= 31:
+		return picture("randcom", 0, 1, int(id)-26)
+	case id >= 32:
+		return picture("wildcom", 0, 1, int(id)-32)
+	case outside:
+		return picture("wildcom", 0, 1, 22)
+	default:
+		return picture("dungcom", 0, 1, int(id)-1)
+	}
+}
+
+func (g *game) field(c canvas) {
+	b := g.fight
+	const cols, rows = 7, 7
+	active := b.Actors[b.Turn]
+	focus := active
+	if b.target != nil {
+		focus = b.target
+	}
+	if b.pose.action != nil {
+		focus = b.pose.action
+	}
+	cx, cy := focus.X, focus.Y
+	if b.pose.sprite != nil {
+		px, py := b.pose.point.X/3, b.pose.point.Y/3
+		if absInt(px-cx) > 3 || absInt(py-cy) > 3 {
+			cx, cy = px, py
+		}
+	}
+	left, top := max(0, min(BattleWidth-cols, cx-3)), max(0, min(BattleHeight-rows, cy-3))
+	var tiles [66]image.Image
+	for y := range rows {
+		for x := range cols {
+			id := b.field[top+y][left+x]
+			if tiles[id] == nil {
+				tiles[id] = terrainTile(id, g.outside())
+			}
+			c.blit(tiles[id], 16+48*x, 16+48*y, 48, 48)
+		}
+	}
+	for i, a := range b.Actors {
+		if a.HP <= 0 || a.ran || a.X < left || a.Y < top || a.X >= left+cols || a.Y >= top+rows {
+			continue
+		}
+		x, y := 16+48*(a.X-left), 16+48*(a.Y-top)
+		col := aqua
+		var pic image.Image
+		if a.Enemy || i >= 6 {
+			if a.Enemy {
+				col = red
+			}
+			if b.pose.action == a {
+				pic = picture("cpic", g.disk(), a.Icon+128, 0)
+			}
+			if pic == nil {
+				pic = picture("cpic", g.disk(), a.Icon, 0)
+			}
+		} else {
+			pic = heroPose(i, b.pose.action == a)
+		}
+		if a == focus && !b.Done {
+			c.blit(picture("comspr", 0, 25, 0), x, y, 48, 48)
+		}
+		if pic != nil {
+			c.blit(orient(pic, a.facing >= 4), x, y, 48, 48)
+		} else {
+			c.label(x+10, y+6, col, a.Name[:min(1, len(a.Name))])
+		}
+	}
+	if p := b.pose; p.sprite != nil {
+		field := canvas{c.SubImage(image.Rect(16, 16, 352, 352)).(*image.RGBA)}
+		field.blit(p.sprite, 16+(p.point.X-3*left)*16, 16+(p.point.Y-3*top)*16, 48, 48)
+	}
+}
+func (g *game) render() *image.RGBA {
+	c := canvas{image.NewRGBA(image.Rect(0, 0, 640, 400))}
+	c.box(0, 0, 640, 400, night)
+	if len(g.Geo) == 0 && g.Mem[base] == 0 {
+		c.blit(picture("title", 0, 2, 0), 0, 0, 640, 368)
+		if g.text != "" {
+			c.label(16, 368, red, g.text)
+		}
+	} else {
+		side, bottom := 16, 16
+		text := g.text
+		if b := g.fight; b != nil {
+			side, bottom = 22, 22
+			g.field(c)
+			text = b.Log
+			if !b.Done {
+				a := b.Actors[b.Turn]
+				if b.target != nil {
+					a = b.target
+				}
+				if b.pose.action != nil {
+					a = b.pose.action
+				}
+				c.glyphs(368, 16, 2, aqua, a.Name)
+				c.glyphs(368, 48, 2, green, "Hitpoints")
+				c.glyphs(528, 48, 2, hpColor(a), fmt.Sprint(a.HP))
+				c.glyphs(368, 80, 2, green, fmt.Sprintf("AC %d", a.AC))
+				for i, s := range lines(a.weaponName(), 16) {
+					c.glyphs(368, 112+i*16, 2, green, s)
+				}
+				if a.Sleeping > 0 {
+					c.glyphs(368, 160, 2, white, "Helpless")
+				}
+			}
+			if g.mode == "choice" && g.text != "" {
+				text = g.text
+			}
+			for i, s := range lines(text, 16) {
+				if i >= 7 {
+					break
+				}
+				c.glyphs(368, 192+i*16, 2, green, s)
+			}
+			c.glyphs(368, 320, 2, white, fmt.Sprintf("Round %d", b.Round))
+			if b.dying() != nil {
+				c.glyphs(368, 336, 2, red, "Teammate dying!")
+			}
+			text = ""
+		} else {
+			c.frame(2, 2, 14, 14)
+			c.blit(g.scenery(), 48, 48, 176, 176)
+			c.glyphs(272, 32, 2, white, "Name            AC  HP")
+			x, y, d := g.position()
+			detail := fmt.Sprintf("%d,%d %c", x, y, "NESW"[d])
+			if g.Mem[0x6dca]&1 != 0 {
+				detail += " Searching"
+			}
+			c.glyphs(272, 240, 2, green, detail)
+		}
+		if g.fight == nil {
+			c.frame(0, bottom, 39, 23)
+			g.roster(c)
+		}
+		c.frame(0, 0, side, bottom)
+		c.frame(side, 0, 39, bottom)
+		if g.mode == "input" {
+			text += "  > " + g.input + "_"
+		}
+		rows := lines(text, 38)
+		if len(rows) <= 22-bottom {
+			for i, line := range rows {
+				c.glyphs(16, (bottom+1+i)*16, 2, green, line)
+			}
+		} else {
+			for i, line := range lines(text, 76) {
+				c.glyphs(16, (bottom+1)*16+9*i, 1, green, line)
+			}
+		}
+	}
+	g.commands(c)
+	// DOS toggles EGA registers 0 and 8 for the whole combat screen.
+	if g.fight != nil {
+		for i := 0; i < len(c.Pix); i += 4 {
+			p := c.Pix[i : i+3]
+			if p[0] == p[1] && p[1] == p[2] && (p[0] == 0 || p[0] == 85) {
+				p[0], p[1], p[2] = 85-p[0], 85-p[0], 85-p[0]
+			}
+		}
+	}
+	out := canvas{image.NewRGBA(image.Rect(0, 0, 640, 480))}
+	out.blit(c.RGBA, 0, 0, 640, 480)
+	return out.RGBA
+}
+
+func hpColor(p *Actor) color.Color {
+	if p.HP <= 0 {
+		return red
+	}
+	if p.HP < p.MaxHP {
+		return gold
+	}
+	return green
+}
+
+func (g *game) roster(c canvas) {
+	for i, p := range g.Party {
+		col := aqua
+		if p.HP <= 0 {
+			col = red
+		} else if i == g.Selected {
+			col = white
+		}
+		y := 64 + i*16
+		c.glyphs(272, y, 2, col, p.Name)
+		c.glyphs(512, y, 2, green, fmt.Sprintf("%3d", p.AC))
+		c.glyphs(576, y, 2, hpColor(p), fmt.Sprintf("%3d", p.HP))
+	}
+}
+
+func (g *game) commands(c canvas) {
+	items := []string{"Area", "View", "Encamp", "Search", "Look"}
+	switch g.mode {
+	case "choice":
+		items = g.options
+		if len(items) == 1 {
+			c.glyphs(0, 384, 2, white, "Press <Enter>/<Return> to continue")
+			return
+		}
+	case "turn":
+		items = []string{"Move", "View", "Aim"}
+		a := g.fight.Actors[g.fight.Turn]
+		if !g.fight.noMagic && a.Cures+a.Sleeps > 0 {
+			items = append(items, "Cast")
+		}
+		if a.Cleric > 0 && !a.usedTurn {
+			items = append(items, "Turn")
+		}
+		items = append(items, "Quick", "Done")
+	case "aim":
+		items = []string{"Next", "Prev", "Target", "Exit"}
+	case "move":
+		c.glyphs(0, 384, 2, green, fmt.Sprintf("Move/Attack, Move Left = %d", g.fight.Moves/2))
+		return
+	case "auto":
+		items = []string{"Quick off"}
+	case "delay", "swing", "flight", "effect", "fall", "step":
+		return
+	case "input":
+		c.glyphs(0, 384, 2, white, "Press <Enter> to confirm")
+		return
+	case "end":
+		c.glyphs(0, 384, 2, white, "The End")
+		return
+	}
+	labels := append([]string(nil), items...)
+	seen := map[byte]bool{}
+	for i, s := range labels {
+		if s == "" {
+			continue
+		}
+		key := strings.ToUpper(s)[0]
+		if g.mode == "choice" && seen[key] {
+			labels[i] = fmt.Sprintf("%d %s", i+1, s)
+		}
+		seen[key] = true
+	}
+	scale := 2
+	if len(strings.Join(labels, " ")) > 40 {
+		scale = 1
+	}
+	x, y := 0, 384
+	for i, s := range labels {
+		if s == "" {
+			continue
+		}
+		if x+len(s)*8*scale > 640 {
+			x, y = 0, y+8*scale
+		}
+		n := 1
+		if i == 0 && (g.mode == "choice" || g.mode == "turn") {
+			n = len(s)
+		}
+		c.glyphs(x, y, scale, white, s[:n])
+		c.glyphs(x+n*8*scale, y, scale, green, s[n:])
+		x += (len(s) + 1) * 8 * scale
+	}
+}

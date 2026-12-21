@@ -1,0 +1,64 @@
+# Pool of Radiance in Go
+
+This playable port runs the original adventure scripts in a Go interpreter. It covers the opening adventure in Phlan. It does not yet reproduce the entire DOS game.
+
+## Run from this directory
+
+Install Go 1.24 or newer, a C compiler, pkg-config and the SDL2 development files. Keep the `.dax` archives, `items`, and the six `chrdatb1` through `chrdatb6` `.sav` and `.itm` pairs here. The build embeds the supplied wilderness tile data from `wilderness.map`. Neither the build nor the game runs or needs `start.exe` or `game.ovr`.
+
+Git excludes the game data. On a fresh checkout with this DOS edition, extract the wilderness map once from your own copy if `wilderness.map` is missing. This reads data without running the executable.
+
+```sh
+test -f wilderness.map || dd if=start.exe of=wilderness.map bs=1 skip=44434 count=1584
+go run .
+```
+
+Begin starts a new adventure with the experienced party from slot B. It does not resume the DOS campaign. F5 replaces the Go save `phlan.gob` and F9 restores it during exploration. The game leaves the DOS saves untouched.
+
+| Keys | Action |
+| --- | --- |
+| Up, Left, Right, Down | Walk forward, turn left, turn right, turn around |
+| Enter, letters or numbers | Continue or select a menu option |
+| A, L, S | Area map, look, search |
+| V, E | View party and equipment, encamp |
+| Esc | Quit without saving |
+
+## Fight a battle
+
+| Keys | Action |
+| --- | --- |
+| M, then arrows or keypad | Move or attack an adjacent foe. Use 1, 3, 7 and 9 for diagonals. E leaves movement mode. |
+| Enter on the main battle menu | Approach and attack the nearest reachable foe |
+| V | Ready equipment. For a bow, ready both the bow and arrows. |
+| A or C | Aim a weapon or cast a spell. N and P cycle targets, T confirms, E cancels. |
+| T on the main battle menu | Turn undead once per battle as a cleric |
+| D | Guard, delay, quit the turn, bandage a dying ally or change combat speed |
+| Q or Alt-Q | Automate this character or the entire party. Space returns control. |
+| Alt-M | Toggle automatic spellcasting for the party. Starts off each battle. |
+
+Walking away from an adjacent enemy can provoke an attack. Guard lets a character strike an enemy that moves into reach. A dying character loses one hit point per round and dies at −10. Bandage stops the loss without restoring hit points.
+
+## Change the rules
+
+Start with `ecl.go` for script instructions, `encounter.go` for encounter choices and `world.go` for exploration and persistent state. Change combat in `combat.go`, equipment in `equipment.go`, and town services in `town.go`. Re-run `go run .` after editing.
+
+`assets.go` reads the archives. `screen.go` draws interface text from the original 8×8 glyphs in `8x8d1.dax`, record 201. No installed font is needed.
+
+## Replay the opening quests
+
+```sh
+go test -count=1 ./...
+sh demo.sh highlights.mp4
+```
+
+The second command requires FFmpeg with libx264 and a new output filename. It records `TestJourney` using a fixed random seed and keyboard inputs, then cuts the footage to highlights. The replay accepts the commissions and wins one battle each in the Slums and Sokal Keep. It does not finish either quest. If you change the pacing or encounters, check the input sequence in `journey_test.go` and the frame numbers in `demo.sh`.
+
+## Limits and credits
+
+Combat uses a 50×25 battlefield with a scrolling 7×7 view. `battlefield.go` converts the surrounding GEO walls and doors to combat tiles. `wildfield.go` generates outdoor terrain from the current overland tile. `deployment.go` places the two sides, `tactics.go` handles reactions and morale, and `missiles.go` checks range, line of sight and ammunition.
+
+Each creature still occupies one square. Deployment on crowded maps, enemy decisions and attack timing approximate the DOS game. The only spells available are Sleep and Cure Light Wounds. The combat menu does not yet support using magic items.
+
+Some script operations, status effects and progression rules are approximate or incomplete. Character creation, sound, full DOS save compatibility and the ending are missing. The later campaign has not been verified.
+
+The [GoldBox Rerolled specifications](https://github.com/tgreaves/goldbox-rerolled/tree/906447a336379111704ae7f8e7c09f78ca21f58b/spec/A-games/engine) informed the format and rules implementation. See `THIRD_PARTY_LICENSE`. That licence does not cover the original game data, including the wilderness map.

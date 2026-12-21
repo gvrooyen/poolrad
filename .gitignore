@@ -1,0 +1,20 @@
+# Local DOS installation and extracted data
+/*.dax
+/*.sav
+/*.itm
+/*.spc
+/*.exe
+/*.ovr
+/items
+/wilderness.map
+/CHARLIST.TXT
+/CONTROL
+/PIC1.DAT
+/PIC1.NDX
+/POOL.CFG
+
+# Go saves, builds and recordings
+/*.gob
+/pool
+/*.test
+/*.mp4

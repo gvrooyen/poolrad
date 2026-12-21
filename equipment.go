@@ -1,0 +1,225 @@
+package main
+
+import (
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+)
+
+type Item [63]byte
+
+func items(data []byte) []Item {
+	out := make([]Item, len(data)/len(Item{}))
+	for i := range out {
+		out[i] = Item(data)
+		data = data[len(Item{}):]
+	}
+	return out
+}
+
+// Buy prices are per lot. The shop raises zero-valued lots to one gp.
+func (it Item) Price() int { return max(1, int(binary.LittleEndian.Uint16(it[0x3a:]))) }
+
+// Word numbers used by ITEM3 shops (records.md, town.md and expected-values §1).
+var itemWords = [256]string{
+	1: "Battle Axe", "Hand Axe", "Bardiche", "Bec De Corbin", "Bill-Guisarme", "Bo Stick", "Club", "Dagger", "Dart",
+	"Fauchard", "Fauchard-Fork", "Flail", "Military Fork", "Glaive", "Glaive-Guisarme", "Guisarme", "Guisarme-Voulge", "Halberd", "Lucern Hammer", "Hammer",
+	"Javelin", "Jo Stick", "Mace", "Morning Star", "Partisan", "Military Pick", "Awl Pike", "Quarrel", "Ranseur", "Scimitar",
+	"Spear", "Spetum", "Quarter Staff", "Bastard Sword", "Broad Sword", "Long Sword", "Short Sword", "Two-Handed Sword", "Trident", "Voulge",
+	"Composite Long Bow", "Composite Short Bow", "Long Bow", "Short Bow", "Fine Composite Long Bow", "Light Crossbow", "Sling",
+	"Mail", "Armor", "Leather", "Padded", "Studded", "Ring", "Scale", "Chain", "Splint", "Banded", "Plate", "Shield",
+	61: "Arrow", 64: "Potion", 66: "Ring", 98: "Figurine", 99: "Flask", 118: "Mirror", 119: "Necklace", 122: "Pearl", 132: "Scarab", 134: "Sphere", 141: "Wings", 148: "Iron", 152: "Holy Symbol", 153: "Holy Water Vial", 156: "Dragon", 157: "Lightning",
+	162: "+1", "+2", "+3", "+4", "+5", "of", 172: "Oil", 177: "Silver", 179: "Gold", 180: "Platinum", 185: "Healing", 190: "Jewelled", 195: "Statuette", 197: "Chain", 198: "Pendant", 199: "Broach", 215: "Fine", 218: "Brass", 245: "Diamond", 246: "Emerald", 247: "Opal", 249: "of Tyr", "of Tempus", "of Sune", "Wooden", "+3 vs Undead",
+}
+
+func (it Item) Name() string {
+	if it[0] <= 41 {
+		name := strings.TrimSpace(string(it[1 : 1+it[0]]))
+		for _, prefix := range []string{"Yes  ", "No   ", "* "} {
+			name = strings.TrimSpace(strings.TrimPrefix(name, prefix))
+		}
+		if name != "" {
+			return name
+		}
+	}
+	var words []string
+	for n := 0; n < 3; n++ {
+		if w := itemWords[it[0x31-n]]; w != "" && it[0x35]&(1<<n) == 0 {
+			words = append(words, w)
+		}
+	}
+	if len(words) == 0 {
+		return fmt.Sprintf("Item %d", it[0x2e])
+	}
+	name := strings.Join(words, " ")
+	if count := it[0x39]; count != 0 {
+		if count > 1 {
+			name += "s"
+		}
+		name = fmt.Sprintf("%d %s", count, name)
+	}
+	return name
+}
+
+type itemTable []byte
+
+func (table itemTable) entry(it Item) []byte {
+	off := 2 + 16*int(it[0x2e])
+	return table[off : off+16]
+}
+
+type gearStats struct{ armor, save, speed, hit, dice, sides, bonus int }
+
+// Compute only equipment contributions, so changing gear leaves all unrelated
+// modifiers in the saved combat stats intact (FUN_10ba_0bb8).
+func (a *Actor) gear(table itemTable, inventory []Item) gearStats {
+	g := gearStats{speed: 12, dice: 1, sides: 2}
+	armor, ring, arrows, bolts := 0, 0, 0, 0
+	magicArmor := false
+	var weapon Item
+	for _, it := range inventory {
+		if it[0x34] == 0 {
+			continue
+		}
+		t := table.entry(it)
+		plus := int(int8(it[0x32]))
+		switch it[0x2e] {
+		case 73:
+			arrows = plus
+		case 28:
+			bolts = plus
+		}
+		switch t[0] {
+		case 0:
+			weapon = it
+		case 2:
+			magicArmor = plus > 0
+			weight := binary.LittleEndian.Uint16(it[0x37:])
+			if weight >= 400 {
+				g.speed = 6
+			} else if weight > 150 {
+				g.speed = 9
+			}
+			if plus != 0 && g.speed <= 9 {
+				g.speed += 3
+			}
+		}
+		switch {
+		case t[6] == 0x80:
+			if t[0] == 9 {
+				ring = max(ring, plus)
+			} else {
+				g.armor += plus
+			}
+			g.save += int(int8(it[0x33]))
+		case t[0] == 1:
+			g.armor += int(t[6]&127) + plus
+		case t[6] > 0x80:
+			armor = max(armor, int(t[6]&127)-50+plus)
+		}
+	}
+	g.armor += armor
+	if !magicArmor {
+		g.armor += ring
+	}
+	flags := byte(4) // bare hands also benefit from strength
+	if weapon[0x34] != 0 {
+		t := table.entry(weapon)
+		flags = t[14]
+		plus := int(int8(weapon[0x32]))
+		if flags&1 != 0 {
+			plus += arrows
+		}
+		if flags&128 != 0 {
+			plus += bolts
+		}
+		g.hit, g.dice, g.sides, g.bonus = plus, int(t[9]), int(t[10]), plus+int(int8(t[11]))
+	}
+	if flags&2 != 0 {
+		g.hit += max(0, a.Dex-15) + min(0, a.Dex-6)
+	}
+	if flags&4 != 0 {
+		s := a.Stats[0]
+		if s == 18 {
+			for _, threshold := range []int{1, 51, 76, 91, 100} {
+				if a.Stats[6] >= threshold {
+					s++
+				}
+			}
+		} else if s > 18 {
+			s += 5
+		}
+		s = min(30, max(0, s))
+		g.hit += [31]int{1: -3, -3, -3, -2, -2, -1, -1, 17: 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 5, 6, 7}[s]
+		g.bonus += [31]int{1: -2, -2, -1, -1, -1, 16: 1, 1, 2, 3, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14}[s]
+	}
+	return g
+}
+
+// Ready toggles an item, automatically stowing conflicting gear. Validate a
+// copy first so a curse or bad item cannot leave the wearer half equipped.
+func (a *Actor) Ready(i int) error {
+	if i < 0 || i >= len(a.Items) {
+		return errors.New("invalid item index")
+	}
+	data, err := os.ReadFile("items")
+	if err != nil {
+		return err
+	}
+	table := itemTable(data)
+	next := append([]Item(nil), a.Items...)
+	for _, it := range next {
+		if 2+16*(int(it[0x2e])+1) > len(table) {
+			return errors.New("invalid item type")
+		}
+	}
+	pick := table.entry(next[i])
+	if next[i][0x34] != 0 {
+		next[i][0x34] = 0
+	} else {
+		if int(pick[13])&a.ClassMask == 0 {
+			return errors.New("wrong class")
+		}
+		hands := int(pick[1])
+		rings := 0
+		for j, it := range next {
+			if it[0x34] == 0 {
+				continue
+			}
+			t := table.entry(it)
+			if t[0] == 9 {
+				rings++
+			}
+			same := pick[0] == t[0] && (t[0] < 9 || t[0] == 9 && rings >= 2)
+			ammo := (it[0x2e] == 73 || it[0x2e] == 28) && it[0x2e] == next[i][0x2e]
+			if same || ammo || int(t[1])+int(pick[1]) > 2 {
+				next[j][0x34] = 0
+			} else {
+				hands += int(t[1])
+			}
+		}
+		if hands > 2 {
+			return errors.New("hands full")
+		}
+		next[i][0x34] = 1
+	}
+	for j, it := range a.Items {
+		if it[0x34] != 0 && it[0x36] != 0 && next[j][0x34] == 0 {
+			return errors.New("cannot remove cursed item")
+		}
+	}
+	old, newGear := a.gear(table, a.Items), a.gear(table, next)
+	a.AC += old.armor - newGear.armor
+	a.Move += newGear.speed - old.speed
+	a.THAC0 += old.hit - newGear.hit
+	a.Dice[0] += newGear.dice - old.dice
+	a.Sides[0] += newGear.sides - old.sides
+	a.Bonus[0] += newGear.bonus - old.bonus
+	for j := range a.Saves {
+		a.Saves[j] += old.save - newGear.save
+	}
+	copy(a.Items, next)
+	return nil
+}

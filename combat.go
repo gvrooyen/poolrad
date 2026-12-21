@@ -1,0 +1,499 @@
+package main
+
+import (
+	"encoding/binary"
+	"fmt"
+	"image"
+	"math/rand"
+	"os"
+)
+
+type Actor struct {
+	Name                            string
+	HP, MaxHP, AC, XP, X, Y, Icon   int
+	THAC0, Dex, Level, Move, Reward int
+	Dice, Sides, Bonus, Attacks     [2]int
+	Cures, Sleeps                   int
+	CuresMax, SleepsMax             int
+	Items                           []Item
+	Money, Stats                    [7]int
+	Saves                           [5]int
+	Skills                          [8]int
+	Alignment, Class, ClassMask     int
+	ImmuneSleep                     bool
+	Enemy, Guarding                 bool
+	Sleeping, initiative            int
+	facing, morale, bleeding        int
+	Dead                            bool
+	ran, delayed, turned            bool
+	Cleric, Undead                  int
+	remaining, hitBonus             int
+	usedTurn                        bool
+	recovery                        int
+}
+
+// Both SAV and MONCHA contain the calculated combat stats, including bonuses
+// from readied equipment (records.md, character sheet FUN_4894_004a).
+func decodeActor(d []byte) *Actor {
+	if len(d) < 0x11d || d[0] > 15 {
+		return nil
+	}
+	a := &Actor{Name: string(d[1 : 1+d[0]]), HP: int(d[0x11b]), MaxHP: int(d[0x32]),
+		AC: 60 - int(d[0x111]), THAC0: 60 - int(d[0x110]), Dex: int(d[0x13]), Level: int(d[0x73]),
+		XP: int(binary.LittleEndian.Uint32(d[0xac:])), Icon: int(d[0xbf]), Move: int(d[0x11c]),
+		ImmuneSleep: d[0x76] != 0 || d[0x2e] == 2,
+		morale:      int(d[0x84]), Cleric: int(d[0x96]), Undead: int(d[0x76]),
+		Reward: int(binary.LittleEndian.Uint16(d[0xb8:])) + int(d[0xb1])*int(d[0xba])}
+	for i := range a.Dice {
+		a.Attacks[i] = int(d[0xa1+i]) // half-attacks per round
+		a.Dice[i] = int(d[0x115+i])
+		a.Sides[i] = int(d[0x117+i])
+		a.Bonus[i] = int(int8(d[0x119+i]))
+	}
+	for _, id := range d[0x17:0x2c] {
+		switch id {
+		case 3:
+			a.Cures++
+		case 21:
+			a.Sleeps++
+		}
+	}
+	a.CuresMax, a.SleepsMax = a.Cures, a.Sleeps
+	a.Alignment, a.Class, a.ClassMask = int(d[0xa0]), int(d[0x2f]), int(d[0xb0])
+	for i := range a.Stats {
+		a.Stats[i] = int(d[0x10+i])
+		a.Money[i] = int(binary.LittleEndian.Uint16(d[0x88+2*i:]))
+	}
+	for i := range a.Saves {
+		a.Saves[i] = int(d[0x6d+i])
+	}
+	for i := range a.Skills {
+		a.Skills[i] = int(d[0x77+i])
+	}
+	return a
+}
+
+func party() []*Actor {
+	var p []*Actor
+	for i := 1; i <= 6; i++ {
+		d, _ := os.ReadFile(fmt.Sprintf("chrdatb%d.sav", i))
+		if a := decodeActor(d); a != nil {
+			inventory, _ := os.ReadFile(fmt.Sprintf("chrdatb%d.itm", i))
+			a.Items = items(inventory)
+			p = append(p, a)
+		}
+	}
+	return p
+}
+
+func monster(block, id int) *Actor {
+	a := decodeActor(record("moncha", block, id))
+	if a != nil {
+		a.Enemy = true
+		a.Icon = id
+		a.Items = items(record("monitm", block, id))
+	} // LOAD_MONSTER may supply a different CPIC id.
+	return a
+}
+
+type Battle struct {
+	field                             battlefield
+	Actors                            []*Actor
+	Turn, Round, Moves                int
+	Log                               string
+	Done, Won                         bool
+	Fled                              bool
+	surprise, morale, strength, bonus int
+	noMagic, quickMagic               bool
+	target                            *Actor
+	pose                              combatPose
+	show                              func(string)
+	rng                               *rand.Rand
+}
+
+func (g *game) battle() *Battle {
+	b := &Battle{rng: g.rng, field: g.buildField(), Log: "A battle begins!"}
+	b.surprise, b.morale = int(g.Mem[0x6dcb]), min(100, int(g.Mem[0x6dc6]))
+	b.bonus, b.noMagic = int(g.Mem[0x6e72]), g.Mem[0x49e5] != 0
+	g.Mem[0x6dcb] = 0
+	g.deploy(b)
+	for _, a := range b.Actors {
+		a.ran, a.delayed, a.turned, a.usedTurn = false, false, false, false
+		a.hitBonus = int(int8(g.Mem[0x6e71]))
+		if a.Enemy {
+			a.hitBonus = int(int8(g.Mem[0x6e70]))
+		}
+	}
+	b.next()
+	return b
+}
+
+func (b *Battle) roll(n, sides int) int {
+	total := 0
+	for range n {
+		total += 1 + b.rng.Intn(sides)
+	}
+	return total
+}
+
+func (b *Battle) next() {
+	heroes, foes, reward := 0, 0, 0
+	for _, a := range b.Actors {
+		if a.ran {
+			continue
+		}
+		if a.Enemy {
+			reward += a.Reward
+			if a.HP > 0 {
+				foes++
+			}
+		} else if a.HP > 0 {
+			heroes++
+		}
+	}
+	if heroes == 0 || foes == 0 {
+		b.Done = true
+		b.Won = heroes > 0
+		if b.Won {
+			for _, a := range b.Actors {
+				a.bleeding = 0
+				if !a.Enemy && !a.ran && a.HP > 0 {
+					a.XP += reward / heroes
+				}
+				if a.recovery > 0 {
+					a.HP, a.recovery = min(a.MaxHP, a.recovery), 0
+				}
+			}
+			b.Log = fmt.Sprintf("Victory! %d XP each", reward/heroes)
+		} else if b.Fled {
+			b.Log = "The party has fled!"
+		} else {
+			b.Log = "Defeat!"
+		}
+		return
+	}
+	// Round start and tie-breaking: FUN_3aae_0000 / FUN_320c_0131.
+	for {
+		best, tie := 0, 0
+		for i, a := range b.Actors {
+			t := b.roll(1, 100)
+			if a.HP <= 0 || a.ran || a.initiative == 0 {
+				continue
+			}
+			if a.initiative > best || (a.initiative == best && t >= tie) {
+				b.Turn, best, tie = i, a.initiative, t
+			}
+		}
+		if best == 0 {
+			b.Round++
+			hp, total := 0, 0
+			for _, a := range b.Actors {
+				if a.Enemy {
+					total += a.MaxHP
+					if !a.ran {
+						hp += a.HP
+					}
+				}
+				if a.bleeding > 0 {
+					a.bleeding++
+					if a.bleeding >= 10 {
+						a.Dead = true
+						a.bleeding = 0
+					}
+				}
+				a.delayed = false
+				if a.HP <= 0 || a.ran {
+					continue
+				}
+				adj := max(0, a.Dex-15) + min(0, a.Dex-6)
+				a.initiative = max(1, b.roll(1, 6)+adj)
+				if (!a.Enemy && b.surprise&1 != 0) || (a.Enemy && b.surprise&2 != 0) {
+					a.initiative = max(0, a.initiative-6)
+				}
+			}
+			b.surprise = 0
+			b.strength = 5 * (20 * hp / max(1, total))
+			continue
+		}
+		a := b.Actors[b.Turn]
+		a.initiative = 0
+		a.Guarding = false
+		if a.Sleeping > 0 {
+			a.Sleeping--
+			continue
+		}
+		if !a.delayed {
+			m := a.Move
+			if !a.Enemy {
+				m += b.bonus
+			}
+			if m < 1 || m > 96 {
+				m = 1
+			}
+			b.Moves = 2 * m
+			a.remaining = b.Moves
+		} else {
+			b.Moves = a.remaining
+		}
+		return
+	}
+}
+
+func (b *Battle) at(x, y int) *Actor {
+	for _, a := range b.Actors {
+		if a.HP > 0 && !a.ran && a.X == x && a.Y == y {
+			return a
+		}
+	}
+	return nil
+}
+
+func inBattle(x, y int) bool { return x >= 0 && y >= 0 && x < BattleWidth && y < BattleHeight }
+
+func (b *Battle) strike(a, t *Actor) bool {
+	if a.rangedOnly() {
+		b.Log = "Ready a melee weapon"
+		return false
+	}
+	b.animate(a, t, -1)
+	if t.Sleeping > 0 {
+		b.hurt(a, t, t.HP+5)
+		return true
+	}
+	damage := 0
+	for hand, rate := range a.Attacks {
+		for range (rate + b.Round%2) / 2 {
+			if a.Sides[hand] <= 0 {
+				continue
+			}
+			need := a.THAC0 - t.AC - a.hitBonus
+			roll := b.roll(1, 20)
+			if roll == 20 || (roll != 1 && roll >= need) {
+				damage += max(1, b.roll(a.Dice[hand], a.Sides[hand])+a.Bonus[hand])
+			}
+		}
+	}
+	b.hurt(a, t, damage)
+	return true
+}
+
+func (b *Battle) hurt(a, t *Actor, damage int) {
+	if damage == 0 {
+		b.Log = a.Name + " misses " + t.Name
+		return
+	}
+	t.Sleeping = 0
+	over := damage - t.HP
+	t.HP = max(0, -over)
+	b.Log = fmt.Sprintf("%s hits %s for %d", a.Name, t.Name, damage)
+	if t.HP == 0 {
+		t.initiative = 0
+		t.Dead = over >= 10
+		if t.Dead {
+			b.Log += " (killed)"
+		} else if over > 0 {
+			t.bleeding = over
+			b.Log += " (dying)"
+		} else {
+			b.Log += " (down)"
+		}
+		b.effect(t, 11)
+		if !t.Enemy {
+			b.field[t.Y][t.X] = 31
+		}
+	}
+}
+
+// Breadth-first search finds the nearest reachable opponent even behind a
+// rank of allies. Follow the path only as far as this turn allows.
+func (b *Battle) pursue(a *Actor) {
+	start := image.Pt(a.X, a.Y)
+	queue := []image.Point{start}
+	prev := map[image.Point]image.Point{start: start}
+	for len(queue) > 0 {
+		p := queue[0]
+		queue = queue[1:]
+		for _, d := range steps {
+			q := p.Add(d)
+			if _, seen := prev[q]; seen || !b.field.open(q.X, q.Y) {
+				continue
+			}
+			prev[q] = p
+			t := b.at(q.X, q.Y)
+			if t == nil {
+				queue = append(queue, q)
+				continue
+			}
+			if t.Enemy == a.Enemy {
+				continue
+			}
+			var path []image.Point
+			for p != start {
+				path = append(path, p)
+				p = prev[p]
+			}
+			for j := len(path) - 1; j >= 0; j-- {
+				if !b.step(a, path[j]) {
+					return
+				}
+			}
+			if a.rangedOnly() {
+				a.readyMelee()
+			}
+			b.strike(a, t)
+			return
+		}
+	}
+	a.Guarding = true
+	b.Log = a.Name + " guards"
+}
+
+func (b *Battle) cast(a *Actor) bool {
+	if b.noMagic {
+		return false
+	}
+	if a.Cures > 0 && (b.target == nil || b.target.Enemy == a.Enemy) {
+		var target *Actor
+		for _, t := range b.Actors {
+			if b.target != nil && b.target != t || t.ran || t.Dead || missileDistance(a, t) > 1 {
+				continue
+			}
+			if a.Enemy == t.Enemy && t.HP < t.MaxHP && t.recovery == 0 && b.field.visible(a, t) && (target == nil || target.MaxHP-target.HP < t.MaxHP-t.HP) {
+				target = t
+			}
+		}
+		if target != nil {
+			b.animate(a, target, -1)
+			a.Cures--
+			heal := min(target.MaxHP-target.HP, b.roll(1, 8))
+			if target.HP == 0 {
+				target.recovery += heal
+				target.bleeding = 0
+			} else {
+				target.HP += heal
+			}
+			b.Log = fmt.Sprintf("%s heals %s +%d", a.Name, target.Name, heal)
+			return true
+		}
+	}
+	if a.Sleeps > 0 && (b.target == nil || b.target.Enemy != a.Enemy) {
+		center := b.target
+		if center == nil {
+			for _, t := range b.Actors {
+				if b.sleepTarget(a, t) && (center == nil || missileDistance(a, t) < missileDistance(a, center)) {
+					center = t
+				}
+			}
+		}
+		if center == nil || !b.sleepTarget(a, center) {
+			return false
+		}
+		b.animate(a, center, 5)
+		pool, count := b.roll(4, 4), 0
+		for _, t := range append([]*Actor{center}, b.Actors...) {
+			if !b.sleepTarget(a, t) || missileDistance(center, t) > 2 {
+				continue
+			}
+			cost := [...]int{1, 1, 2, 4, 6, 10}[t.Level]
+			if cost <= pool {
+				pool -= cost
+				t.Sleeping = 3
+				b.Log = t.Name + " falls asleep"
+				b.effect(t, 9)
+				count++
+			}
+		}
+		if count > 0 {
+			a.Sleeps--
+			b.Log = fmt.Sprintf("%s casts Sleep on %d", a.Name, count)
+			return true
+		}
+	}
+	return false
+}
+
+func (b *Battle) Act(action string) {
+	if b.Done {
+		return
+	}
+	a := b.Actors[b.Turn]
+	switch action {
+	case "quick":
+		if !b.breakRanks(a) && !((a.Enemy || b.quickMagic) && b.cast(a)) && !b.fireNearest(a) {
+			b.pursue(a)
+		}
+	case "aim":
+		t := b.target
+		if t == nil || a.Enemy == t.Enemy || t.HP <= 0 || t.ran {
+			return
+		}
+		if missileDistance(a, t) == 1 {
+			if !b.strike(a, t) {
+				return
+			}
+		} else if !b.shoot(a, t) {
+			b.Log = "No clear shot in range"
+			return
+		}
+	case "delay":
+		if a.delayed {
+			b.Log = "Already delayed"
+			return
+		}
+		a.remaining, a.delayed, a.initiative = b.Moves, true, 1
+		b.Log = a.Name + " delays"
+	case "quit":
+		b.Log = a.Name + " ends turn"
+	case "bandage":
+		t := b.dying()
+		if t == nil {
+			return
+		}
+		t.bleeding = 0
+		b.Log = t.Name + " is bandaged"
+	case "turn":
+		if a.Cleric == 0 || a.usedTurn {
+			return
+		}
+		b.turnUndead(a)
+	case "cast":
+		if !b.cast(a) {
+			b.Log = "No usable spell"
+			return
+		}
+	case "attack":
+		b.pursue(a)
+	case "guard":
+		if a.rangedOnly() {
+			return
+		}
+		a.Guarding = true
+		b.Log = a.Name + " guards"
+	default:
+		d, ok := directions[action]
+		if !ok {
+			return
+		}
+		x, y := a.X+d.X, a.Y+d.Y
+		if !inBattle(x, y) {
+			b.escape(a)
+			break
+		}
+		t := b.at(x, y)
+		if !b.field.open(x, y) || (t != nil && t.Enemy == a.Enemy) {
+			b.Log = "Blocked"
+			return
+		}
+		if t != nil {
+			if !b.strike(a, t) {
+				return
+			}
+		} else {
+			if b.step(a, image.Pt(x, y)) && b.Moves >= 2 {
+				return
+			}
+		}
+	}
+	b.target = nil
+	b.next()
+}

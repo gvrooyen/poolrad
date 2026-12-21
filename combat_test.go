@@ -1,0 +1,189 @@
+package main
+
+import (
+	"image"
+	"math/rand"
+	"testing"
+)
+
+func TestGuardAndWithdrawal(t *testing.T) {
+	a := party()[0]
+	b, guard := missileBattle(a)
+	b.Moves = 12
+	guard.Guarding = true
+	var reactions []int
+	b.show = func(mode string) {
+		if mode == "swing" && b.pose.action == guard {
+			reactions = append(reactions, a.X)
+		}
+	}
+	b.Act("3")
+	if b.Moves != 9 || len(reactions) != 0 {
+		t.Fatal("diagonal step should cost three half-squares outside guard reach")
+	}
+	b.Act("right")
+	if guard.Guarding || len(reactions) != 1 || reactions[0] != 2 {
+		t.Fatal("guard did not react on arrival")
+	}
+	b.Act("up")
+	b.Act("left")
+	if len(reactions) != 2 || reactions[1] != 2 || a.X != 1 {
+		t.Fatal("withdrawal attack should precede movement")
+	}
+}
+
+func TestAimAndSwitchWeapon(t *testing.T) {
+	a := party()[0]
+	for _, i := range []int{1, 0} {
+		if err := a.Ready(i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, first := missileBattle(a)
+	second := &Actor{Enemy: true, Y: 4, HP: 100, AC: 30}
+	b.Actors = append(b.Actors, second)
+	keys := []string{"n", "e", "n", "t"}
+	g := game{fight: b, show: func(*game) string {
+		k := keys[0]
+		keys = keys[1:]
+		return k
+	}}
+	var flight []image.Point
+	b.show = func(mode string) {
+		if mode == "flight" && b.pose.sprite != nil {
+			flight = append(flight, b.pose.point)
+		}
+	}
+	g.aim("aim")
+	if b.target != nil || b.Round != 0 || a.Items[0][0x39] != 40 || len(flight) != 0 {
+		t.Fatal("cancel should not fire or end turn")
+	}
+	g.aim("aim")
+	if first.HP != 100 || second.HP >= 100 || a.Items[0][0x39] != 38 || len(flight) != 12 || flight[11] != image.Pt(0, 12) {
+		t.Fatal("expected a volley at the second enemy")
+	}
+	b.Turn, first.X, first.Sleeping = 0, 1, 2
+	b.Act("right")
+	if first.HP != 100 || b.Turn != 0 {
+		t.Fatal("cannot strike with a bow")
+	}
+	b.Act("quick")
+	if a.rangedOnly() || first.HP != 0 {
+		t.Fatal("quick should switch to melee before attacking")
+	}
+}
+
+func TestBandageAndBleeding(t *testing.T) {
+	p := party()
+	b, foe := missileBattle(p[0])
+	b.Actors = append(b.Actors, p[1], p[2])
+	for _, a := range p[1:3] {
+		b.hurt(foe, a, a.HP+9)
+	}
+	b.Act("bandage")
+	if p[1].Dead || p[1].bleeding != 0 || p[1].HP != 0 || !p[2].Dead || b.dying() != nil {
+		t.Fatal("only the bandaged character should survive the round at -9")
+	}
+}
+
+func TestTurnUndead(t *testing.T) {
+	c := party()[2]
+	b, skeleton := missileBattle(c)
+	skeleton.Undead = 1
+	b.Act("turn")
+	if !c.usedTurn || !skeleton.turned || skeleton.HP == 0 {
+		t.Fatal("level five cleric should turn a skeleton without destroying it")
+	}
+}
+
+func battle(party, enemies []*Actor, rng *rand.Rand) *Battle {
+	g := game{rng: rng, enemies: enemies}
+	g.Party = party
+	g.Mem[posX], g.Mem[posY] = 8, 8
+	return g.battle()
+}
+
+func TestCombatRecords(t *testing.T) {
+	p := party()
+	if len(p) != 6 {
+		t.Fatalf("got %d party members", len(p))
+	}
+	if a := p[0]; a.Name != "HAPLO" || a.AC != -2 || a.THAC0 != 12 || a.Sides[0] != 8 || a.Bonus[0] != 7 {
+		t.Fatalf("equipped fighter: %+v", a)
+	}
+	if p[1].HP != 38 || p[1].MaxHP != 41 || p[2].Cures != 5 || p[4].Sleeps != 3 {
+		t.Fatal("saved wounds or memorized spells not loaded")
+	}
+	if m := monster(1, 2); m == nil || m.Name != "GOBLIN GUARD" || m.HP != 4 || m.Reward != 15 || m.AC != 7 {
+		t.Fatalf("monster: %+v", m)
+	}
+	if monster(1, 255) != nil {
+		t.Fatal("missing monster should return nil")
+	}
+}
+
+func TestCombatQuickVictory(t *testing.T) {
+	p := party()
+	xp := p[0].XP
+	enemies := []*Actor{monster(1, 2), monster(1, 4)}
+	b := battle(p, enemies, rand.New(rand.NewSource(4)))
+	for i := 0; !b.Done && i < 200; i++ {
+		a := b.Actors[b.Turn]
+		if a.HP <= 0 || !inBattle(a.X, a.Y) || b.at(a.X, a.Y) != a {
+			t.Fatalf("invalid turn: %+v", a)
+		}
+		b.Act("quick")
+	}
+	if !b.Won || enemies[0].HP != 0 || enemies[1].HP != 0 {
+		t.Fatalf("battle failed: %s", b.Log)
+	}
+	b.Act("quick")
+	if p[0].XP != xp+5 {
+		t.Errorf("expected one share of 30 XP, got %d", p[0].XP-xp)
+	}
+}
+
+func TestCombatMovementAndMelee(t *testing.T) {
+	a, m := party()[0], monster(1, 2)
+	a.Dex = 23
+	b := battle([]*Actor{a}, []*Actor{m}, rand.New(rand.NewSource(1)))
+	a.X, m.Y = 1, a.Y
+	b.field[a.Y][0] = 6
+	b.Act("left")
+	if a.X != 1 || b.Moves != 24 {
+		t.Fatal("blocked step spent movement")
+	}
+	b.Act("right")
+	if a.X != 2 || b.Moves != 22 || b.Turn != 0 {
+		t.Fatal("step failed")
+	}
+	m.X = 3
+	m.Sleeping = 2
+	b.Act("right")
+	if !b.Won || a.X != 2 {
+		t.Fatal("moving into opponent should attack")
+	}
+}
+
+func TestCombatSpellsAndGuard(t *testing.T) {
+	p := party()
+	c, m := p[2], monster(1, 2)
+	c.Dex = 23
+	b := battle([]*Actor{c}, []*Actor{m}, rand.New(rand.NewSource(9)))
+	hp := c.HP
+	b.Act("cast")
+	if c.Cures != 4 || c.HP <= hp || c.HP > c.MaxHP || b.Turn != 1 {
+		t.Fatal("cure failed or did not end turn")
+	}
+	b.Act("guard")
+	if !m.Guarding || b.Turn != 0 {
+		t.Fatal("guard failed")
+	}
+	mage := p[4]
+	mage.Dex = 23
+	b = battle([]*Actor{mage}, []*Actor{m}, rand.New(rand.NewSource(9)))
+	b.Act("cast")
+	if mage.Sleeps != 2 || m.Sleeping == 0 || b.Turn != 0 || b.Round != 2 {
+		t.Fatal("sleep should skip opponent turn")
+	}
+}

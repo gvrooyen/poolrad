@@ -1,0 +1,45 @@
+This licence covers GoldBox Rerolled itself: the source code, tests, tools,
+server, build and deployment configuration, the specification and the other
+documentation in this repository.
+
+It does NOT cover:
+
+- the game data — none is included; the port reads it from the player's own
+  copy of the games. Pool of Radiance, Curse of the Azure Bonds and Secret of
+  the Silver Blades are the work of Strategic Simulations, Inc.; Advanced
+  Dungeons & Dragons and Forgotten Realms are trademarks of Wizards of the
+  Coast. This is an independent fan project, not affiliated with or endorsed
+  by them;
+- web/src/data/journal.json, web/src/data/coab-journal.json and
+  web/public/journal/ — journal text and images from the Pool of Radiance
+  Wiki and the Gold Box Wiki on Fandom, used under the Creative Commons
+  Attribution-ShareAlike 3.0 licence
+  (https://creativecommons.org/licenses/by-sa/3.0/), with their sources
+  recorded in the files (see web/public/journal/README.md);
+- web/src/data/sotsb-journal.json — a transcription of the Adventurer's
+  Journal printed with Secret of the Silver Blades (SSI, 1990), which remains
+  the copyright of its owners.
+
+-------------------------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2026 Tristan Greaves
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
