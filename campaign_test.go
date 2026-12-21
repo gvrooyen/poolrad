@@ -42,7 +42,8 @@ func walk(t *testing.T, g *game, route string, respond func(*game) string) {
 }
 
 func TestTowerCampaign(t *testing.T) {
-	g := newGame(17, nil)
+	// The fixed route needs a patrol schedule that doesn't displace the party.
+	g := newGame(95, nil)
 	// A late-game fixture: six fighters with the slot B leader's equipment,
 	// advanced to the level cap. No map, combat or quest state is seeded.
 	fighter := *g.Party[0]

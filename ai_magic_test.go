@@ -31,7 +31,8 @@ func TestAIMagicPasses(t *testing.T) {
 		a := &Actor{HP: 10, Mage: 3, Morale: 128, priority: 8, Spells: [21]byte{0x80 + 47, 0, 42, 42, 5}}
 		b, _ := missileBattle(a)
 		b.noMagic = true // suppresses items, not spells
-		b.rng.Seed(seed)
+		rng := rand.New(rand.NewSource(seed))
+		b.rng = rng
 		r := rand.New(rand.NewSource(seed))
 		r.Intn(7)
 		passes := 1 + r.Intn(7)
@@ -45,7 +46,7 @@ func TestAIMagicPasses(t *testing.T) {
 				}
 			}
 		}
-		if b.autoMagic(a) != want || b.rng.Int63() != r.Int63() {
+		if b.autoMagic(a) != want || rng.Int63() != r.Int63() {
 			t.Fatalf("seed %d: expected %d passes, cast=%v; got %s", seed, passes, want, b.Log)
 		}
 		if want && (a.casting != 42 || a.initiative != 6 || a.castTarget != nil || a.countSpell(42) != 2) {
@@ -57,13 +58,15 @@ func TestAIMagicPasses(t *testing.T) {
 func TestAIMagicGates(t *testing.T) {
 	a := &Actor{HP: 10, Spells: [21]byte{21}}
 	b, target := missileBattle(a)
+	rng := rand.New(rand.NewSource(1))
+	b.rng = rng
 	if b.autoMagic(a) {
 		t.Fatal("PC cast with Magic Off")
 	}
 	r := rand.New(rand.NewSource(1))
 	r.Intn(7)
 	r.Intn(7)
-	if b.rng.Int63() != r.Int63() {
+	if rng.Int63() != r.Int63() {
 		t.Fatal("empty item list and Magic Off must still consume both d7 rolls")
 	}
 	b.quickMagic, a.hitThisRound = true, true
@@ -178,7 +181,8 @@ func TestAIMagicHoldPicks(t *testing.T) {
 		first.removeMagic(23)
 		second.removeMagic(23)
 		a.Spells[0] = 23
-		b.rng.Seed(seed)
+		rng := rand.New(rand.NewSource(seed))
+		b.rng = rng
 		b.autoResolve(a, 23)
 		r := rand.New(rand.NewSource(seed))
 		var picked [2]bool
@@ -193,7 +197,7 @@ func TestAIMagicHoldPicks(t *testing.T) {
 				r.Intn(20)
 			}
 		}
-		if b.rng.Int63() != r.Int63() {
+		if rng.Int63() != r.Int63() {
 			t.Fatal("duplicate should consume the pick without another save")
 		}
 	}

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/binary"
+	"hash/crc32"
 	"image"
 	"math/rand"
 	"testing"
@@ -122,6 +124,18 @@ func TestCombatRecords(t *testing.T) {
 	}
 }
 
+type recordedDice struct {
+	state dosRandom
+	tape  []byte
+}
+
+func (r *recordedDice) Intn(n int) int {
+	v := r.state.Intn(n)
+	r.tape = binary.LittleEndian.AppendUint16(r.tape, uint16(v))
+	r.tape = binary.LittleEndian.AppendUint16(r.tape, uint16(n))
+	return v
+}
+
 func TestOgreRoom(t *testing.T) {
 	// ECL 24 / GEO 31, event 6. DOS places the ogre to the left of
 	// the two orc ranks, three columns west of the party leader.
@@ -131,6 +145,11 @@ func TestOgreRoom(t *testing.T) {
 	g.run(4)
 	g.changed = false
 	g.Mem[posX], g.Mem[posY], g.Mem[direction] = 6, 9, 0
+	// DOS slot I, Up, Alt-Q. Starting from seed 42, DOS made 12
+	// calls before terrain generation (d4, d13, ten d6). Start at
+	// that boundary so title timing can't affect the combat trace.
+	dice := &recordedDice{state: 0x7f52abde}
+	g.rng = dice
 	g.Party[0].Effects[1] = enchantment{Minutes: 60}
 	rounds := 0
 	started, won := false, false
@@ -141,6 +160,9 @@ func TestOgreRoom(t *testing.T) {
 		}
 		if !started {
 			started = true
+			if b.Actors[b.Turn].Name != "DARREN" || dice.state != 0x5e70dbd6 {
+				t.Fatalf("first turn %s at state %08x", b.Actors[b.Turn].Name, dice.state)
+			}
 			if len(b.Actors) != 13 || b.morale != 80 {
 				t.Fatalf("actors %d, morale %d", len(b.Actors), b.morale)
 			}
@@ -159,6 +181,16 @@ func TestOgreRoom(t *testing.T) {
 		}
 		if b.Won {
 			rounds = b.Round
+			// CRC of the original DOS Random(word) result/bound pairs,
+			// including the final d100 scan for all 13 combatants.
+			if rounds != 4 || len(dice.tape) != 1640*4 || crc32.ChecksumIEEE(dice.tape) != 0x9fb6aed7 {
+				t.Fatalf("round %d: %d rolls, CRC %08x", rounds, len(dice.tape)/4, crc32.ChecksumIEEE(dice.tape))
+			}
+			for i, hp := range []int{46, 38, 16, 23, 19, 21} {
+				if p := g.Party[i]; p.HP != hp {
+					t.Errorf("%s: %d HP, DOS had %d", p.Name, p.HP, hp)
+				}
+			}
 			won = b.Log == "The party has won.\n\nEach character receives 49\n\nexperience points."
 		}
 		if g.mode == "turn" {

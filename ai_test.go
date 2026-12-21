@@ -50,12 +50,15 @@ func TestAIMovement(t *testing.T) {
 	}
 	s := advanceState{last: 8}
 	for i := 1; i <= 3; i++ {
-		if b.autoStep(a, &s, false) != (i < 3) || s.stalls != i || a.preference != i+1 {
+		if !b.autoStep(a, &s, false) || s.stalls != i || a.preference != i+1 {
 			t.Fatalf("stall %d: %+v", i, s)
 		}
 	}
 	if a.aiTarget != nil || b.Moves != 0 {
 		t.Fatal("third stall should abandon pursuit")
+	}
+	if b.autoStep(a, &s, false) || a.aiTarget != foe {
+		t.Fatal("the final pursuit pass should reacquire a target before guarding")
 	}
 }
 

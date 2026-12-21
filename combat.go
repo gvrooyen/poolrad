@@ -4,7 +4,6 @@ import (
 	"encoding/binary"
 	"fmt"
 	"image"
-	"math/rand"
 	"os"
 )
 
@@ -147,7 +146,7 @@ type Battle struct {
 	outdoors, camp                    bool
 	pose                              combatPose
 	show                              func(string)
-	rng                               *rand.Rand
+	rng                               diceSource
 }
 
 func (g *game) battle() *Battle {
@@ -185,7 +184,27 @@ func (b *Battle) roll(n, sides int) int {
 	return total
 }
 
+// FUN_320c_0131 scans after every turn, including the killing blow,
+// but never before the first initiative roll.
+func (b *Battle) pickNext() int {
+	if b.Round == 0 {
+		return 0
+	}
+	best, tie := 0, 0
+	for i, a := range b.Actors {
+		t := b.roll(1, 100)
+		if a.HP <= 0 || a.ran || a.initiative == 0 {
+			continue
+		}
+		if a.initiative > best || (a.initiative == best && t >= tie) {
+			b.Turn, best, tie = i, a.initiative, t
+		}
+	}
+	return best
+}
+
 func (b *Battle) next() {
+	best := b.pickNext()
 	heroes, foes := 0, 0
 	for _, a := range b.Actors {
 		if a.ran {
@@ -221,18 +240,8 @@ func (b *Battle) next() {
 		}
 		return
 	}
-	// Round start and tie-breaking: FUN_3aae_0000 / FUN_320c_0131.
-	for {
-		best, tie := 0, 0
-		for i, a := range b.Actors {
-			t := b.roll(1, 100)
-			if a.HP <= 0 || a.ran || a.initiative == 0 {
-				continue
-			}
-			if a.initiative > best || (a.initiative == best && t >= tie) {
-				b.Turn, best, tie = i, a.initiative, t
-			}
-		}
+	// Round start: FUN_3aae_0000.
+	for ; ; best = b.pickNext() {
 		if best == 0 {
 			b.Round++
 			if b.Round > 1 {

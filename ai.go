@@ -1,9 +1,6 @@
 package main
 
-import (
-	"image"
-	"slices"
-)
+import "image"
 
 // DS:2736/273F, clockwise from north. The manual pathfinder has a
 // different order and is not used for computer-controlled movement.
@@ -33,19 +30,36 @@ func toward(a, t *Actor) int {
 	return 0
 }
 
-// FUN_10ba_2433 sorts the sight list, but the caller rolls an index
-// into it. Ties retain combatant order.
+// FUN_56c1_002e uses exchange sort before FUN_10ba_2433 filters by
+// side. Equal-cost entries can change places even when their own
+// comparison is a tie, which matters when the AI rolls an index.
 func (b *Battle) opponents(a *Actor, reach int, ignoreTerrain bool) []*Actor {
-	var list []*Actor
+	type sight struct {
+		actor     *Actor
+		cost, dir int
+	}
+	var scan []sight
 	for _, t := range b.Actors {
-		if t.Enemy == a.Enemy || t.ran || t.HP <= 0 || missileDistance(a, t) > reach {
+		cost := halfDistance(a, t)
+		if t.ran || t.HP <= 0 || cost/2 > reach {
 			continue
 		}
 		if ignoreTerrain || b.field.visible(a, t) {
+			scan = append(scan, sight{t, cost, toward(a, t)})
+		}
+	}
+	var list []*Actor
+	for i := range scan {
+		for j := i + 1; j < len(scan); j++ {
+			x, y := scan[i], scan[j]
+			if y.cost < x.cost || y.cost == x.cost && y.dir < x.dir && y.dir%2 <= x.dir%2 {
+				scan[i], scan[j] = y, x
+			}
+		}
+		if t := scan[i].actor; t.Enemy != a.Enemy {
 			list = append(list, t)
 		}
 	}
-	slices.SortStableFunc(list, func(x, y *Actor) int { return halfDistance(a, x) - halfDistance(a, y) })
 	return list
 }
 
@@ -88,9 +102,6 @@ type advanceState struct{ last, stalls int }
 // FUN_3334_07f2. A failed probe and a reversal both change the
 // preference, then the target, then exhaust movement on the third stall.
 func (b *Battle) autoStep(a *Actor, s *advanceState, flee bool) bool {
-	if b.Moves < 2 || !flee && a.Class == 5 {
-		return false
-	}
 	base := b.partyFacing
 	if flee {
 		a.preference = b.roll(1, 2)
@@ -99,10 +110,15 @@ func (b *Battle) autoStep(a *Actor, s *advanceState, flee bool) bool {
 		}
 	} else {
 		t := b.findTarget(a, 255, false, false)
-		if t == nil {
+		// The pursuit loop picks a target before checking whether a step
+		// remains possible, even after the third stall cleared the target.
+		if t == nil || a.Class == 5 {
 			return false
 		}
 		base = toward(a, t)
+	}
+	if b.Moves < 2 {
+		return false
 	}
 	dir := -1
 	pos := image.Pt(a.X, a.Y)
@@ -133,7 +149,7 @@ func (b *Battle) autoStep(a *Actor, s *advanceState, flee bool) bool {
 		}
 		if s.stalls == 3 {
 			b.Moves = 0
-			return false
+			return true
 		}
 		if s.stalls == 2 && b.findTarget(a, 255, true, false) == nil {
 			return false
@@ -184,7 +200,7 @@ func (b *Battle) quickTurn(a *Actor) {
 			}
 			t := a.aiTarget
 			// The original checks for side 1 here, even for a monster.
-			if t == nil || !t.Enemy || t.HP <= 0 || t.ran || t.hiddenFrom(a) || missileDistance(a, t) > reach || !b.field.visible(a, t) {
+			if t == nil || !t.Enemy || t.HP <= 0 || t.ran || t.hiddenFrom(a) || !b.inTargetRange(a, t, reach) {
 				list := b.opponents(a, reach, false)
 				if len(list) == 0 {
 					if !b.autoStep(a, &s, false) {
@@ -214,6 +230,13 @@ func (b *Battle) quickTurn(a *Actor) {
 			b.Log = a.Name + " guards"
 		}
 	}
+}
+
+// The retention check uses the target's origin. The subsequent sight
+// scan can still find a large creature via another cell of its footprint.
+func (b *Battle) inTargetRange(a, t *Actor, reach int) bool {
+	dx, dy := absInt(t.X-a.X), absInt(t.Y-a.Y)
+	return max(dx, dy)+min(dx, dy)/2 <= reach && b.field.visible(a, t)
 }
 
 func (b *Battle) releaseSpell(a *Actor) {

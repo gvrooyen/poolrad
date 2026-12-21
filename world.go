@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/gob"
 	"fmt"
-	"math/rand"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,9 +26,23 @@ type World struct {
 	Loot           []Item
 }
 
+type diceSource interface{ Intn(int) int }
+
+// Turbo Pascal Random(word), START.EXE 6bf4 and 6c43. This version
+// takes the remainder of the high word, even for non-power-of-two dice.
+type dosRandom uint32
+
+func (s *dosRandom) Intn(n int) int {
+	*s = *s*0x08088405 + 1
+	if n == 0 {
+		return 0
+	}
+	return int(*s>>16) % n
+}
+
 type game struct {
 	World
-	rng                      *rand.Rand
+	rng                      diceSource
 	show                     func(*game) string
 	text, mode, input        string
 	options                  []string
@@ -49,7 +62,8 @@ type game struct {
 }
 
 func newGame(seed int64, show func(*game) string) *game {
-	g := &game{rng: rand.New(rand.NewSource(seed)), show: show, speed: 4}
+	state := dosRandom(seed)
+	g := &game{rng: &state, show: show, speed: 4}
 	g.setParty(party())
 	g.Mem[block] = 3
 	g.clearArt()

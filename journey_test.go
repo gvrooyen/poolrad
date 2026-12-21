@@ -11,7 +11,7 @@ import (
 // Same keys as the interactive game. No teleportation or quest state edits.
 const tour = "........."
 const clerk = "!^^^.^^<^....."
-const slums = "!^>^<^^^^^^<^^^>^^c..cct..cctMQ.ve"
+const slums = "!^>^<^^^^^^<^^^>^^c....cctMQ.ve"
 const docks = "!^^<^^^>^f^^^<^>^^^^^^^^<^>^<^.>^^^^.."
 const keep = "^^^<^^^^^!^^^^^^^^!^^^^^^^^!^^^^^^^^!^^^^^^^^!^^^^^^^^"
 const prepare = "ennnnmm3n1eyrrc1cdee"
@@ -21,7 +21,7 @@ func TestJourney(t *testing.T) {
 	dir := os.Getenv("PHLAN_FRAMES")
 	frame, wins := 0, 0
 	var heardSlums, heardKeep bool
-	game := newGame(42, func(g *game) string {
+	game := newGame(27, func(g *game) string {
 		if g.mode == "end" {
 			return ""
 		}
