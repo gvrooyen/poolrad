@@ -99,8 +99,8 @@ func TestAISweep(t *testing.T) {
 	second, third := *first, *first
 	second.X, second.Y, third.Y = 0, 1, 1
 	b.Actors = append(b.Actors, &second, &third)
-	if !b.sweep(a, &third) || third.HP != 0 || first.HP != 0 || second.HP == 0 {
-		t.Fatal("sweep should hit the chosen target first, capped at fighter level")
+	if !b.sweep(a, &third) || third.HP != 0 || second.HP != 0 || first.HP == 0 || a.aiTarget != first {
+		t.Fatal("sweep should swap the chosen foe into first place, hit two, then retarget the survivor")
 	}
 }
 

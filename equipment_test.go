@@ -25,6 +25,21 @@ func TestPartyGear(t *testing.T) {
 	}
 }
 
+func TestLoadedMove(t *testing.T) {
+	a := &Actor{Move: 12, Stats: [7]int{18, 0, 0, 0, 0, 0, 100}}
+	// STR 18/00 allows 3000 coins, and the stack weighs another 160.
+	a.Items = []Item{{0x37: 4, 0x39: 40}}
+	for coins, want := range map[int]int{3352: 12, 3353: 9, 3608: 9, 3609: 6, 3864: 6, 3865: 3} {
+		if got := a.loadedMove(coins); got != want {
+			t.Errorf("%d coins: move %d, want %d", coins, got, want)
+		}
+	}
+	a.Items = append(a.Items, Item{0x2f: 0xba, 0x34: 1})
+	if a.loadedMove(8000) != 12 {
+		t.Fatal("readied bag should absorb 5000 coins")
+	}
+}
+
 func TestItemShop(t *testing.T) {
 	for _, id := range []int{52, 53, 54, 55} {
 		stock := items(record("item", 3, id))

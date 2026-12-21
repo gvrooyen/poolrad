@@ -1,5 +1,19 @@
 package main
 
+// Effect 81 runs before initiative. Even characters above level five roll.
+func (b *Battle) fearAura(a *Actor) {
+	for _, t := range b.Actors {
+		if t.Enemy == a.Enemy || t.HP <= 0 || t.ran || b.saves(a, t, 4, 0) {
+			continue
+		}
+		if t.Level < 4 {
+			t.Effects[23] = enchantment{Minutes: -1, Power: 12}
+		} else if t.Level <= 5 {
+			t.Effects[2] = enchantment{Minutes: -1, Power: 12}
+		}
+	}
+}
+
 // Effect event 14 runs after the initial target pick, before movement.
 // Gaze does not consume the attack. Spit and breath end the turn.
 func (b *Battle) specialAttack(a *Actor) bool {
@@ -45,10 +59,34 @@ func (b *Battle) specialAttack(a *Actor) bool {
 }
 
 func (b *Battle) breathDamage(a, t *Actor, damage int) {
-	if b.saves(a, t, 3, 0) {
+	saved := b.saves(a, t, 3, 0)
+	if a.Traits[88] {
+		// Electrical breath is magical (0x0c), unlike acid spit. Event 6
+		// runs after the save, even when the bolt hits its caster.
+		if b.resistsMagic(t, a.Mage) || t.Traits[91] {
+			b.Log = t.Name + " resists"
+			return
+		}
+		if t.Traits[114] {
+			damage /= 2
+		}
+	}
+	if saved {
 		damage /= 2
 	}
 	b.hurt(a, t, damage)
+}
+
+// GAME.OVR 117da stores the adjusted percentage in a byte before the
+// unsigned comparison. A negative percentage wraps rather than clamping.
+func (b *Battle) resistsMagic(t *Actor, level int) bool {
+	base := 15
+	if t.Traits[105] {
+		base = 50
+	} else if !t.Traits[106] {
+		return false
+	}
+	return b.roll(1, 100) <= int(byte(base-5*(11-level)))
 }
 
 // FUN_4e53_30d9 starts outside the dragon's 2x2 footprint. The line

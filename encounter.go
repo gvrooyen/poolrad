@@ -133,19 +133,17 @@ func (g *game) combat() {
 	b := g.battle()
 	g.fight = b
 	g.text = ""
-	auto := make([]bool, len(b.Actors))
-	for i, a := range b.Actors {
-		auto[i] = a.Controlled
+	manual := func() {
+		for _, p := range g.Party {
+			if p.Morale < 128 && !p.active(36) {
+				p.Controlled = false
+			}
+		}
 	}
 	b.show = func(mode string) {
 		switch g.key(mode) {
 		case "q", " ":
-			clear(auto)
-			for _, p := range g.Party {
-				if p.Morale < 128 && !p.active(36) {
-					p.Controlled = false
-				}
-			}
+			manual()
 		case "alt-m", "2":
 			b.quickMagic = !b.quickMagic
 		}
@@ -153,9 +151,9 @@ func (g *game) combat() {
 	for !b.Done {
 		a := b.Actors[b.Turn]
 		computer := a.Enemy || a.Morale >= 128 || b.Turn >= len(g.Party) || a.active(36) || a.autoCast
-		if auto[b.Turn] || computer {
+		if a.Controlled || computer {
 			b.show("auto")
-			if auto[b.Turn] || computer {
+			if a.Controlled || computer {
 				b.Act("quick")
 			}
 			continue
@@ -205,10 +203,10 @@ func (g *game) combat() {
 				b.Act(strings.ToLower(action))
 			}
 		case "q":
-			auto[b.Turn] = true
+			a.Controlled = true
 		case "alt-q":
-			for i := range auto {
-				auto[i] = true
+			for _, p := range g.Party {
+				p.Controlled = true
 			}
 			a.initiative = 20
 			b.next()
@@ -219,7 +217,7 @@ func (g *game) combat() {
 				b.Log = "Magic on"
 			}
 		case " ":
-			clear(auto)
+			manual()
 		case "enter":
 			b.Act("attack")
 		case "g":
@@ -365,35 +363,47 @@ func (g *game) damage(flags, count, sides, bonus, save int) {
 		return v & 255
 	}
 	hit := func(p *Actor, v int) {
-		if p.HP > 0 {
-			p.HP = max(0, p.HP-v)
-			g.say(fmt.Sprintf("%s takes %d damage. ", p.Name, v))
+		if p.Dead {
+			return
 		}
+		if v > p.HP+10 {
+			g.say(p.Name + " dies. ")
+		} else {
+			g.say(fmt.Sprintf("%s is hit FOR %d points of Damage. ", p.Name, v))
+		}
+		p.Dead = v >= p.HP+10
+		p.HP = max(0, p.HP-v)
+	}
+	// DAMAGE rolls the damage before choosing a victim. Even a missed
+	// attack rolls the damage for the next iteration.
+	v := roll()
+	i := g.Selected
+	if flags&64 == 0 {
+		i = g.rng.Intn(len(g.Party))
 	}
 	if flags&128 == 0 {
 		for range flags {
 			p := g.Party[g.rng.Intn(len(g.Party))]
 			r := 1 + g.rng.Intn(20)
 			if r == 20 || r != 1 && r+save > 60-p.AC {
-				hit(p, roll())
+				hit(p, v)
 			}
+			v = roll()
 		}
 	} else {
 		targets := g.Party
+		category := save & 7
+		noSave := flags&96 == 96
 		if flags&64 == 0 {
-			i := g.Selected
-			if save&128 == 0 {
-				i = g.rng.Intn(len(targets))
+			if save&128 != 0 {
+				i = g.Selected
+				noSave = category == 1
+				category--
 			}
 			targets = targets[i : i+1]
 		}
-		v := roll()
-		category := save & 7
-		if flags&64 == 0 && save&128 != 0 {
-			category--
-		}
 		for _, p := range targets {
-			if flags&96 == 96 || category <= 0 || 1+g.rng.Intn(20)+(flags&31) < p.Saves[min(category, 5)-1] {
+			if noSave || 1+g.rng.Intn(20)+(flags&31) < p.Saves[max(0, min(category, 4))] {
 				hit(p, v)
 			}
 		}

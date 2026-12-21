@@ -86,6 +86,12 @@ func (a *Actor) gear(table itemTable, inventory []Item) gearStats {
 	g := gearStats{speed: 12}
 	g.dice, g.sides, g.bonus = a.naturalAttack()
 	armor, ring, arrows, bolts := 0, 0, 0, 0
+	strength := true
+	if d := a.DOSRecord; len(d) > 0xaa && a.Enemy {
+		armor = int(d[0xa9]) - 50
+		g.speed = int(d[0x72])
+		strength = d[0xaa] != 0
+	}
 	magicArmor := false
 	var weapon Item
 	for _, it := range inventory {
@@ -147,24 +153,64 @@ func (a *Actor) gear(table itemTable, inventory []Item) gearStats {
 		g.hit, g.dice, g.sides, g.bonus = plus, int(t[9]), int(t[10]), plus+int(int8(t[11]))
 	}
 	if flags&2 != 0 {
-		g.hit += max(0, a.Dex-15) + min(0, a.Dex-6)
+		g.hit += a.reaction()
 	}
-	if flags&4 != 0 {
-		s := a.Stats[0]
-		if s == 18 {
-			for _, threshold := range []int{1, 51, 76, 91, 100} {
-				if a.Stats[6] >= threshold {
-					s++
-				}
-			}
-		} else if s > 18 {
-			s += 5
-		}
-		s = min(30, max(0, s))
+	if flags&4 != 0 && strength {
+		s := a.strengthIndex()
 		g.hit += [31]int{1: -3, -3, -3, -2, -2, -1, -1, 17: 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 5, 6, 7}[s]
 		g.bonus += [31]int{1: -2, -2, -1, -1, -1, 16: 1, 1, 2, 3, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14}[s]
 	}
 	return g
+}
+
+// FUN_10ba_1168: missiles and initiative share the same DEX table.
+func (a *Actor) reaction() int {
+	if a.Dex > 25 {
+		return 0
+	}
+	return [26]int{-4, -4, -4, -3, -2, -1, 16: 1, 2, 3, 3, 3, 4, 4, 4, 5, 5}[a.Dex]
+}
+
+func (a *Actor) strengthIndex() int {
+	s := a.Stats[0]
+	if s == 18 {
+		for _, threshold := range []int{1, 51, 76, 91, 100} {
+			if a.Stats[6] >= threshold {
+				s++
+			}
+		}
+	} else if s > 18 {
+		s += 5
+	}
+	return min(30, max(0, s))
+}
+
+// FUN_10ba_03a0 measures both inventory and money in coin weights.
+func (a *Actor) loadedMove(coins int) int {
+	allowance := [...]int{0, -350, -350, -350, -250, -250, -150, -150, 0, 0, 0, 0,
+		100, 100, 200, 200, 350, 500, 750, 1000, 1250, 1500, 2000, 3000, 4000,
+		5000, 6000, 7500, 9000, 12000, 15000}
+	weight, ready, bag := coins, 0, false
+	for _, it := range a.Items {
+		w := int(binary.LittleEndian.Uint16(it[0x37:])) * max(1, int(it[0x39]))
+		weight += w
+		if it[0x34] != 0 {
+			ready += w
+			bag = bag || it[0x2f] == 0xba
+		}
+	}
+	if bag {
+		weight = max(ready, weight-5000)
+	}
+	switch excess := weight - allowance[a.strengthIndex()]; {
+	case excess > 1024:
+		return min(a.Move, 3)
+	case excess > 768:
+		return min(a.Move, 6)
+	case excess > 512:
+		return min(a.Move, 9)
+	}
+	return a.Move
 }
 
 // Ready toggles an item, automatically stowing conflicting gear. Validate a

@@ -45,7 +45,10 @@ func (b *Battle) opponents(a *Actor, reach int, ignoreTerrain bool) []*Actor {
 			continue
 		}
 		if ignoreTerrain || b.field.visible(a, t) {
-			scan = append(scan, sight{t, cost, toward(a, t)})
+			// Measure the cone from the nearest square of a large attacker.
+			r := a.footprint()
+			origin := Actor{X: max(a.X, min(t.X, r.Max.X-1)), Y: max(a.Y, min(t.Y, r.Max.Y-1))}
+			scan = append(scan, sight{t, cost, toward(&origin, t)})
 		}
 	}
 	var list []*Actor
@@ -187,6 +190,7 @@ func (b *Battle) quickTurn(a *Actor) {
 			return
 		}
 		s := advanceState{last: 8}
+		left := b.attacks(a)
 		for flee && b.Moves > 0 {
 			if !b.autoStep(a, &s, true) {
 				return
@@ -216,8 +220,14 @@ func (b *Battle) quickTurn(a *Actor) {
 				}
 			}
 			if missileDistance(a, t) == 1 {
-				if b.sweep(a, t) || b.strike(a, t) {
+				if b.sweep(a, t) {
 					return
+				}
+				if b.melee(a, t, &left) {
+					if left == [2]int{} {
+						return
+					}
+					b.findTarget(a, 255, true, false)
 				}
 			} else if b.shoot(a, t) {
 				return
@@ -254,21 +264,28 @@ func (b *Battle) releaseSpell(a *Actor) {
 // FUN_3aae_0e82: the first melee attack may sweep adjacent 0-HD foes.
 func (b *Battle) sweep(a, t *Actor) bool {
 	limit := a.Levels[2]
-	count := (a.speed(a.Attacks[0]) + (b.Round+1)%2) / 2
+	count := b.attacks(a)[0]
 	if a.attacked || a.Race == 0 || limit <= count || t.Level != 0 || a.rangedOnly() {
 		return false
 	}
-	foes := []*Actor{t}
+	var foes []*Actor
 	for _, other := range b.opponents(a, 1, false) {
-		if other != t && other.Level == 0 {
+		if other.Level == 0 {
 			foes = append(foes, other)
+			// DOS swaps the chosen foe into slot one. The displaced foe
+			// takes its old slot, which determines who gets each roll.
+			if other == t {
+				foes[0], foes[len(foes)-1] = other, foes[0]
+			}
 		}
 	}
 	if len(foes) <= count {
 		return false
 	}
 	for _, foe := range foes[:min(len(foes), limit)] {
-		b.melee(a, foe, true)
+		a.aiTarget = foe
+		b.melee(a, foe, &[2]int{1, 0})
 	}
+	b.findTarget(a, 255, true, false)
 	return true
 }

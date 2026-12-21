@@ -116,8 +116,11 @@ func TestCombatRecords(t *testing.T) {
 	if p[1].HP != 38 || p[1].MaxHP != 41 || p[2].countSpell(3) != 5 || p[4].countSpell(21) != 3 {
 		t.Fatal("saved wounds or memorized spells not loaded")
 	}
-	if m := monster(1, 2); m == nil || m.Name != "GOBLIN GUARD" || m.HP != 4 || m.Reward != 15 || m.AC != 7 {
-		t.Fatalf("monster: %+v", m)
+	if m := monster(1, 2); m == nil || m.Name != "GOBLIN GUARD" || m.HP != 4 || m.Reward != 15 || m.AC != 6 || m.Move != 9 {
+		t.Fatal("expected goblin guard with studded leather and shield")
+	}
+	if m := monster(5, 85); m.AC != 1 || m.THAC0 != 10 || m.Dice[0] != 1 || m.Sides[0] != 10 || m.Bonus[0] != 5 {
+		t.Fatalf("tower guard AC %d THAC0 %d damage %dd%d%+d", m.AC, m.THAC0, m.Dice[0], m.Sides[0], m.Bonus[0])
 	}
 	if monster(1, 255) != nil {
 		t.Fatal("missing monster should return nil")
@@ -278,7 +281,8 @@ func TestCombatMovementAndMelee(t *testing.T) {
 func TestCombatSpellsAndGuard(t *testing.T) {
 	p := party()
 	c, m := p[2], monster(1, 2)
-	c.Dex = 23
+	// Give the cleric enough initiative to finish curing before the guard acts.
+	c.Dex, m.Dex = 23, 3
 	b := battle([]*Actor{c}, []*Actor{m}, rand.New(rand.NewSource(9)))
 	hp := c.HP
 	b.spellID, b.target = 3, c

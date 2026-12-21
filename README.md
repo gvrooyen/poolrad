@@ -93,9 +93,12 @@ Creatures occupy 1×1, 1×2, 2×1 or 2×2 cells according to their monster recor
 
 Go uses this DOS edition's Turbo Pascal random generator. `go run . -seed 42` sets its starting state instead of reading the clock. `TestOgreRoom` starts after the recorded slot I title and load rolls (`0xe0a11820`). It compares all 1,650 monster loading, terrain and battle rolls against a checksum of the DOS recording, then checks the party's HP and XP.
 
-The longer comparison starts at the west gate after the tour, with the tower test party and RNG state `0x559ce9f2`. Both games deploy 45 combatants in the Slums at (9,2) and award 135 XP per survivor. The first 974 random requests and results match. The next target selection rolls d3 in DOS and d2 in Go. Later patrols and casualties differ. DOS loses to the tower guards where Go wins, even when restarting DOS from the Go tower save with matching RNG state. The Go ending replay below checks playability, not DOS parity.
+`TestTowerCampaign` compares the sequence of random bounds and results against recordings from an instrumented DOS copy. Six level-eight fighters start with the slot B leader's equipment. From the west gate after the tour (RNG state `0x559ce9f2`), they cross the Slums and Stojanow Gate. The two runs share the first 6,064 calls up to the tower stairs.
 
-`go test -run 'SokalCommission|TowerCampaign' -v` replays two routes through the keyboard loop. The original slot B party frees Sokal Keep and collects its reward. A separate test starts with six level-eight fighters equipped like the slot B leader. They walk from the opening tour through Stojanow Gate, fight the guards and Tyranthraxus, watch the ending from `final5.dax` and return to the clerk. Enter skips the current animation. Neither replay sets quest flags or skips battles by changing their outcome.
+- `DOSDefeat` matches all 9,619 calls through defeat by the guards. Carry dies from poison before that fight.
+- `Liberation` compares the shared approach plus 6,440 calls from a separate DOS save with upgraded equipment and a Potion of Speed readied at the stairs. The guards award 10,068 XP per survivor and Tyranthraxus awards 1,835. Only Alfred (26 HP) and Tina (48 HP) survive. The checksum stops at victory because the return walks differ.
+
+`go test -run 'SokalCommission|TowerCampaign' -v` runs the keyboard replays. The winning Go replay continues through the ending from `final5.dax` and returns to the clerk for the reward. Enter skips the current animation. A separate Go replay uses the original slot B party to free Sokal Keep and collect its reward. None of the replays sets quest flags or overrides battle outcomes.
 
 These routes do not verify every side quest or the full progression from a level-one party. Random treasure, individual money handling, sound timing and status effects are approximate or incomplete. Some menus and long text use layouts that differ from DOS.
 

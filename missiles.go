@@ -159,7 +159,7 @@ func (s missileShot) hit(a, t *Actor, roll int) bool {
 	if s.distance > 2*band {
 		need += 3
 	}
-	return roll == 20 || (roll != 1 && roll >= need)
+	return t.hitBy(roll, need)
 }
 
 func (b *Battle) shoot(a, t *Actor) bool {

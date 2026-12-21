@@ -1,6 +1,7 @@
 package main
 
 import (
+	"hash/crc32"
 	"slices"
 	"strings"
 	"testing"
@@ -42,11 +43,25 @@ func walk(t *testing.T, g *game, route string, respond func(*game) string) {
 }
 
 func TestTowerCampaign(t *testing.T) {
+	t.Run("DOSDefeat", func(t *testing.T) { towerCampaign(t, false) })
+	t.Run("Liberation", func(t *testing.T) { towerCampaign(t, true) })
+}
+
+func towerCampaign(t *testing.T, upgraded bool) {
 	// The fixed route needs a patrol schedule that doesn't displace the party.
 	g := newGame(95, nil)
 	// A late-game fixture: six fighters with the slot B leader's equipment,
 	// advanced to the level cap. No map, combat or quest state is seeded.
 	fighter := *g.Party[0]
+	if upgraded {
+		// The winning fixture carries a cloak, plate, shield and long sword
+		// from the treasure archives. Ready them only at the tower stairs.
+		for _, item := range []Item{items(record("item", 2, 3))[1], items(record("item", 4, 29))[7],
+			items(record("item", 3, 27))[2], items(record("item", 5, 35))[0]} {
+			item[0x34] = 0
+			fighter.Items = append(fighter.Items, item)
+		}
+	}
 	for _, p := range g.Party {
 		name := p.Name
 		*p = fighter
@@ -56,25 +71,46 @@ func TestTowerCampaign(t *testing.T) {
 		}
 	}
 	g.text = ""
+	dice := &recordedDice{state: *g.rng.(*dosRandom)}
+	g.rng = dice
 	route := "W" + "WSSSWNNNNNWWWWWSWWNWWWWWSSWW" + // Slums
 		"WWWWWSWWWWWNWWWWWW" + "WNWNWWNNN" + // Kuto's Well and Podal Plaza
 		"NWWWWNNNNNENNNNEEN" + "NNNWWWWWWWWNNNNNNNNNNNNN" + // gate and old city
-		"NNNNNNNE" + "EEEEEEESSSSSSEESE" + "NNNWSSWS" + // castle and tower
-		"EEEESE" // return to the clerk
+		"NNNNNNNE" + "EEEEEEESSSSSSEESE" + "NNNWSSWS" // castle and tower
+	if upgraded {
+		route += "EEEESE" // return to the clerk
+	}
 	wins, frames := 0, 0
-	free := false
+	towerEnd := 0
+	free, defeated := false, false
 	walk(t, g, route, func(g *game) string {
+		if g.Area == 7 && g.fight != nil && g.fight.Done && !g.fight.Won {
+			defeated = true
+		}
 		if g.mode == "ending" {
 			frames++
 			return ""
 		}
 		if g.fight != nil && g.fight.Won && g.Area == 7 {
 			wins++
+			towerEnd = len(dice.tape)
+			if wins > 2 || !strings.Contains(g.fight.Log, []string{"receives 10068\n", "receives 1835\n"}[wins-1]) {
+				t.Fatalf("tower victory %d: %s", wins, g.fight.Log)
+			}
 		}
 		if strings.Contains(g.text, "PHLAN IS FREE!") {
 			free = true
 		}
 		if strings.Contains(g.text, "DOWN THESE STAIRS") && g.Mem[posX] == 5 {
+			if upgraded {
+				for _, p := range g.Party {
+					for _, i := range []int{10, 11, 12, 13, 8} { // equipment and Potion of Speed
+						if err := p.Ready(i); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
+			}
 			return "n"
 		}
 		if len(g.options) > 2 && g.options[2] == "ATTACK" {
@@ -85,8 +121,26 @@ func TestTowerCampaign(t *testing.T) {
 		}
 		return "enter"
 	})
+	// The DOS save starts at the west gate, one d6 after the opening tour.
+	if !upgraded {
+		trace := dice.tape[4:]
+		if !defeated || !g.Party[5].Dead || len(trace) != 9619*4 || crc32.ChecksumIEEE(trace) != 0xe5e4a22f {
+			t.Fatalf("tower defeat %v, Carry dead %v, %d rolls, CRC %08x", defeated, g.Party[5].Dead, len(trace)/4, crc32.ChecksumIEEE(trace))
+		}
+		return
+	}
 	if wins != 2 || frames != 156 || !free || g.Area != 8 || g.Mem[0x4aba] != 255 || g.Money[5] != 263 || g.Money[6] != 105 {
 		t.Fatalf("wins %d frames %d free %v area %d commission %d purse %v", wins, frames, free, g.Area, g.Mem[0x4aba], g.Money)
+	}
+	// DOS: 6,064 calls to the stairs, then 6,440 from the upgraded save.
+	trace := dice.tape[4:towerEnd]
+	if len(trace) != 12504*4 || crc32.ChecksumIEEE(trace) != 0x5aae2a6e {
+		t.Errorf("tower victory: %d rolls, CRC %08x", len(trace)/4, crc32.ChecksumIEEE(trace))
+	}
+	for i, hp := range []int{0, 0, 26, 48, 0, 0} {
+		if p := g.Party[i]; p.HP != hp {
+			t.Errorf("%s: %d HP, DOS has %d", p.Name, p.HP, hp)
+		}
 	}
 }
 

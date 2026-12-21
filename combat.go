@@ -48,6 +48,7 @@ type Actor struct {
 	aiTarget                          *Actor
 	preference, breaths               int
 	hitThisRound, attacked, autoCast  bool
+	displaced                         bool
 }
 
 // Both SAV and MONCHA contain the calculated combat stats, including bonuses
@@ -117,6 +118,12 @@ func monster(block, id int) *Actor {
 		a.Enemy = true
 		a.Icon = id
 		a.Items = items(record("monitm", block, id))
+		// MONCHA's cached combat values can predate the MONITM loadout.
+		gear := a.gear(missileTable(), a.Items)
+		a.Move = gear.speed
+		a.THAC0 = 60 - int(raw[0x2d]) - gear.hit
+		a.AC = 10 - gear.armor - min(4, max(0, a.Dex-14)) + max(0, 7-a.Dex)
+		a.Dice[0], a.Sides[0], a.Bonus[0] = gear.dice, gear.sides, gear.bonus
 		for data := record("monspc", block, id); len(data) >= 9; data = data[9:] {
 			a.Traits[data[0]] = true
 			if data[0] == 88 {
@@ -136,6 +143,7 @@ type Battle struct {
 	Fled                              bool
 	surprise, morale, strength, bonus int
 	partyFacing                       int
+	purseWeight                       int
 	noMagic, quickMagic               bool
 	coins                             [7]int
 	loot                              []Item
@@ -154,6 +162,10 @@ func (g *game) battle() *Battle {
 	b.surprise, b.morale = int(g.Mem[0x6dcb]), min(100, int(g.Mem[0x6dc6]))
 	b.bonus, b.noMagic = int(g.Mem[0x6e72]), g.Mem[0x49e5] != 0
 	b.coins, b.loot = g.coins, g.stock
+	// DOS export puts pooled funds on the party leader first.
+	for _, n := range g.Money {
+		b.purseWeight += min(n, 65535)
+	}
 	b.duel, b.noLoot = g.Mem[0x6de6] != 0, g.Mem[0x6de3] == 1
 	g.Mem[0x6dcb] = 0
 	g.deploy(b)
@@ -165,6 +177,7 @@ func (g *game) battle() *Battle {
 		a.ran = !inBattle(a.X, a.Y)
 		a.delayed, a.turned, a.usedTurn = false, false, false
 		a.aiTarget, a.preference, a.autoCast = nil, 0, false
+		a.displaced = a.Traits[89]
 		if !a.Enemy && a.Morale >= 128 && (a.Morale&127 == 0 || a.Morale&127 > 102) {
 			a.Morale = 128 + b.morale
 		}
@@ -172,6 +185,11 @@ func (g *game) battle() *Battle {
 		a.hitBonus = int(int8(g.Mem[0x6e71]))
 		if a.Enemy {
 			a.hitBonus = int(int8(g.Mem[0x6e70]))
+		}
+	}
+	for _, a := range b.Actors {
+		if a.Traits[81] && !a.ran && a.HP > 0 {
+			b.fearAura(a)
 		}
 	}
 	b.next()
@@ -220,7 +238,8 @@ func (b *Battle) next() {
 			heroes++
 		}
 	}
-	if heroes == 0 || foes == 0 {
+	// DOS runs the remaining initiative slots before resolving the battle.
+	if best == 0 && (heroes == 0 || foes == 0) {
 		b.Done = true
 		b.Won = heroes > 0
 		if b.Won {
@@ -272,8 +291,7 @@ func (b *Battle) next() {
 				if a.Traits[98] {
 					a.HP = min(a.MaxHP, a.HP+3)
 				}
-				adj := max(0, a.Dex-15) + min(0, a.Dex-6)
-				a.initiative = max(1, b.roll(1, 6)+adj)
+				a.initiative = max(1, b.roll(1, 6)+a.reaction())
 				if (!a.Enemy && b.surprise&1 != 0) || (a.Enemy && b.surprise&2 != 0) {
 					a.initiative = max(0, a.initiative-6)
 				}
@@ -325,11 +343,33 @@ func (b *Battle) rollDamage(a, t *Actor, hand int) int {
 	return max(1, b.roll(dice, sides)+bonus)
 }
 
-func (b *Battle) strike(a, t *Actor) bool {
-	return b.melee(a, t, false)
+// Displacement consumes the first attack that reaches effect event 16.
+// A natural one misses before that event, even against a displaced target.
+func (t *Actor) hitBy(roll, need int) bool {
+	if roll == 1 {
+		return false
+	}
+	if t.displaced {
+		t.displaced = false
+		return false
+	}
+	return roll == 20 || roll >= need
 }
 
-func (b *Battle) melee(a, t *Actor, sweep bool) bool {
+func (b *Battle) strike(a, t *Actor) bool {
+	left := b.attacks(a)
+	return b.melee(a, t, &left)
+}
+
+func (b *Battle) attacks(a *Actor) [2]int {
+	var left [2]int
+	for hand, rate := range a.Attacks {
+		left[hand] = (a.speed(rate) + (b.Round+1)%2) / 2
+	}
+	return left
+}
+
+func (b *Battle) melee(a, t *Actor, left *[2]int) bool {
 	if t.hiddenFrom(a) {
 		b.Log = "Cannot see target"
 		return false
@@ -342,27 +382,28 @@ func (b *Battle) melee(a, t *Actor, sweep bool) bool {
 	a.reveal()
 	b.animate(a, t, -1)
 	if t.helpless() {
+		*left = [2]int{}
 		b.hurt(a, t, t.HP+5)
 		return true
 	}
-	damage := 0
+	hit := false
 	for hand := 1; hand >= 0; hand-- {
-		n := (a.speed(a.Attacks[hand]) + (b.Round+1)%2) / 2
-		if sweep {
-			n = 1 - hand
-		}
-		for range n {
+		for left[hand] > 0 && t.HP > 0 {
+			left[hand]--
 			if a.Sides[hand] <= 0 {
 				continue
 			}
 			need := a.toHit(t)
 			roll := b.roll(1, 20)
-			if roll == 20 || (roll != 1 && roll >= need) {
-				damage += b.rollDamage(a, t, hand)
+			if t.hitBy(roll, need) {
+				hit = true
+				b.weaponHit(a, t, b.rollDamage(a, t, hand), false)
 			}
 		}
 	}
-	b.weaponHit(a, t, damage, false)
+	if !hit {
+		b.hurt(a, t, 0)
+	}
 	return true
 }
 

@@ -40,6 +40,8 @@ func (b *Battle) step(a *Actor, p image.Point) bool {
 	for _, t := range b.Actors {
 		if t.Enemy != a.Enemy && t.Guarding && !t.ran && t.HP > 0 && !t.helpless() && missileDistance(t, a) == 1 {
 			t.Guarding = false
+			// A guard carried across the round boundary spends its pending turn.
+			t.initiative = 0
 			b.strike(t, a)
 			if a.HP == 0 {
 				return false
@@ -60,7 +62,14 @@ func (b *Battle) dying() *Actor {
 }
 
 func (b *Battle) movement(a *Actor) int {
-	m := a.Move
+	coins := 0
+	if len(b.Actors) > 0 && a == b.Actors[0] {
+		coins = b.purseWeight
+	}
+	for _, n := range a.Money {
+		coins += n
+	}
+	m := a.loadedMove(coins)
 	if !a.Enemy {
 		m += b.bonus
 	}

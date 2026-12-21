@@ -83,11 +83,11 @@ func (f *battlefield) clearLine(a, t image.Point) bool {
 	err := dx - dy
 	for x != t.X || y != t.Y {
 		e := 2 * err
-		if e > -dy {
+		if e >= -dy {
 			err -= dy
 			x += sx
 		}
-		if e < dx {
+		if e <= dx {
 			err += dx
 			y += sy
 		}

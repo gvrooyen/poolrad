@@ -44,16 +44,24 @@ func TestJourney(t *testing.T) {
 				keys = "MQ.ve" + docks + keep
 			case g.fight.Actors[g.fight.Turn] == mage:
 				keys = "cct"
+				if mage.countSpell(21) == 2 {
+					// The first target is adjacent. Don't put Tarry to sleep.
+					keys = "ccnt"
+				}
 			default:
 				keys = "."
 			}
 		}
 		if g.Area == 20 && wins == 1 && slices.Contains(g.options, "Flee") {
-			keys = "f" + keys
+			// Fleeing the orcs puts us two squares south of the exit road.
+			keys = "f<^^>^" + keys
 		}
 		// Patrols arrive at a variable point along the keep corridor.
 		if g.Area == 21 && strings.Contains(g.text, "PACK OF UNDEAD") && g.mode == "choice" {
 			keys = "c"
+		}
+		if g.Area == 21 && g.mode == "auto" && !g.fight.quickMagic {
+			return " " // Cancel Quick from the Slums to turn undead manually.
 		}
 		if g.Area == 21 && g.mode == "turn" && keys == "" {
 			if g.fight.Actors[g.fight.Turn].Cleric > 0 {
