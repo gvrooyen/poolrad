@@ -58,7 +58,9 @@ func (a *Actor) readyMelee() {
 }
 
 func missileDistance(a, t *Actor) int {
-	dx, dy := absInt(t.X-a.X), absInt(t.Y-a.Y)
+	r, s := a.footprint(), t.footprint()
+	dx := max(0, s.Min.X-r.Max.X+1, r.Min.X-s.Max.X+1)
+	dy := max(0, s.Min.Y-r.Max.Y+1, r.Min.Y-s.Max.Y+1)
 	return max(dx, dy) + min(dx, dy)/2 // diagonals cost three half-squares
 }
 
@@ -171,7 +173,7 @@ func (b *Battle) shoot(a, t *Actor) bool {
 	for used < s.shots && damage < t.HP {
 		used++
 		if s.hit(a, t, b.roll(1, 20)) {
-			damage += max(1, b.roll(a.Dice[0], a.Sides[0])+a.Bonus[0])
+			damage += b.rollDamage(a, t, 0)
 		}
 	}
 	b.weaponHit(a, t, damage, true)

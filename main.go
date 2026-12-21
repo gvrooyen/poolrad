@@ -83,9 +83,12 @@ func interactive(g *game) string {
 	wait := -1
 	switch g.mode {
 	case "step", "swing", "effect", "flight":
-		wait = map[string]int{"step": 90, "swing": 120, "effect": 70, "flight": 35}[g.mode]
-	case "auto", "fall":
-		wait = g.speed * 225
+		wait = map[string]int{"step": 70, "swing": 100, "effect": 70, "flight": 35}[g.mode]
+	case "auto":
+		wait = 0 // Poll for Quick off without pausing on the previous turn's log.
+	case "result", "fall":
+		// Match observed DOSBox combat pacing at the default speed of four.
+		wait = g.speed * 55
 	case "delay":
 		wait = 200
 	case "ending":

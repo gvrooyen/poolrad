@@ -68,7 +68,7 @@ func TestJourney(t *testing.T) {
 			t.Fatal("journey stalled")
 		}
 		switch g.mode {
-		case "auto", "delay", "step", "swing", "effect", "flight", "fall":
+		case "auto", "delay", "step", "swing", "effect", "flight", "fall", "result":
 			return ""
 		}
 		if keys == "" {

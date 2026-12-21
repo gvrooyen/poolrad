@@ -217,6 +217,13 @@ func (g *game) combat() {
 			b.Act(key)
 		}
 	}
+	// Battle.advanceMagic already counted all but the final round.
+	if b.Round > 0 {
+		g.advanceClock(b.Round)
+		for _, p := range g.Party {
+			p.tickMagic(1)
+		}
+	}
 	g.Mem[0x6e70], g.Mem[0x6e71], g.Mem[0x6e72] = 0, 0, 0
 	for _, p := range g.Party {
 		p.removeMagic(10)

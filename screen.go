@@ -212,8 +212,10 @@ func (g *game) field(c canvas) {
 			c.blit(tiles[id], 16+48*x, 16+48*y, 48, 48)
 		}
 	}
+	field := canvas{c.SubImage(image.Rect(16, 16, 352, 352)).(*image.RGBA)}
 	for _, a := range b.Actors {
-		if a.HP <= 0 || a.ran || a.X < left || a.Y < top || a.X >= left+cols || a.Y >= top+rows {
+		r := a.footprint()
+		if a.HP <= 0 || a.ran || !r.Overlaps(image.Rect(left, top, left+cols, top+rows)) {
 			continue
 		}
 		x, y := 16+48*(a.X-left), 16+48*(a.Y-top)
@@ -233,17 +235,24 @@ func (g *game) field(c canvas) {
 			pic = a.Look.pose(b.pose.action == a)
 		}
 		if a == focus && !b.Done {
-			c.blit(picture("comspr", 0, 25, 0), x, y, 48, 48)
+			for p := range cellsOf(r) {
+				field.blit(picture("comspr", 0, 25, 0), 16+48*(p.X-left), 16+48*(p.Y-top), 48, 48)
+			}
 		}
 		if pic != nil {
-			c.blit(orient(pic, a.facing >= 4), x, y, 48, 48)
+			field.blit(orient(pic, a.facing >= 4), x, y, 48*r.Dx(), 48*r.Dy())
 		} else {
-			c.label(x+10, y+6, col, a.Name[:min(1, len(a.Name))])
+			field.label(x+10, y+6, col, a.Name[:min(1, len(a.Name))])
 		}
 	}
 	if p := b.pose; p.sprite != nil {
-		field := canvas{c.SubImage(image.Rect(16, 16, 352, 352)).(*image.RGBA)}
-		field.blit(p.sprite, 16+(p.point.X-3*left)*16, 16+(p.point.Y-3*top)*16, 48, 48)
+		if p.fallen != nil {
+			for cell := range cellsOf(p.fallen.footprint()) {
+				field.blit(p.sprite, 16+48*(cell.X-left), 16+48*(cell.Y-top), 48, 48)
+			}
+		} else {
+			field.blit(p.sprite, 16+(p.point.X-3*left)*16, 16+(p.point.Y-3*top)*16, 48, 48)
+		}
 	}
 }
 func (g *game) render() *image.RGBA {
@@ -433,12 +442,12 @@ func (g *game) commands(c canvas) {
 	case "aim":
 		prefix = "Aim:"
 		items = []string{"Next", "Prev", "Target", "Center", "Exit"}
-	case "move":
+	case "move", "step":
 		c.glyphs(0, 384, 2, green, fmt.Sprintf("Move/Attack, Move Left = %d", g.fight.Moves/2))
 		return
 	case "auto":
 		items = []string{"Quick off"}
-	case "delay", "swing", "flight", "effect", "fall", "step":
+	case "delay", "swing", "flight", "effect", "fall", "result":
 		return
 	case "input":
 		c.glyphs(0, 384, 2, white, "Press <Enter> to confirm")

@@ -16,8 +16,8 @@ func squareOrigin(x, y int) image.Point { return image.Pt(22+6*x+5*y, 10+5*y) }
 
 var frontOrigin = [4]image.Point{{5, 3}, {4, 2}, {5, 2}, {6, 3}}
 
-// FUN_34c7_1577. For single-cell actors the scan only ever loses free
-// cells, so consuming this sequence once is equivalent to restarting it.
+// FUN_34c7_1577. Restart this scan for each actor: a smaller creature
+// can still fit in a gap that a larger one skipped.
 func (g *game) placement(bx, by, facing, limit int, enemy bool) []image.Point {
 	px, py, _ := g.position()
 	ringDir := [4][3]int{{2, 3, 1}, {3, 2, 0}, {0, 3, 1}, {1, 0, 2}}[facing]
@@ -100,24 +100,39 @@ func (g *game) deploy(b *Battle) {
 			if a == nil || len(free) == 0 {
 				continue
 			}
-			for len(cells) > 0 && !free[cells[0]] {
-				cells = cells[1:]
+			shape := image.Rectangle{Max: a.footprint().Size()}
+			fits := func(p image.Point) bool {
+				for q := range cellsOf(shape.Add(p)) {
+					if !free[q] {
+						return false
+					}
+				}
+				return true
 			}
-			var pos image.Point
-			if len(cells) != 0 {
-				pos = cells[0]
-			} else {
+			pos := image.Pt(-1, -1)
+			for _, p := range cells {
+				if fits(p) {
+					pos = p
+					break
+				}
+			}
+			if pos.X < 0 {
 				// Exhausted the four squares: keep overflow on connected
 				// ground nearest the front, breaking ties in flood order.
 				best := BattleWidth*BattleWidth + BattleHeight*BattleHeight
 				for _, p := range floorCells {
 					v := p.Sub(front)
-					if dist := v.X*v.X + v.Y*v.Y; free[p] && dist < best {
+					if dist := v.X*v.X + v.Y*v.Y; dist < best && fits(p) {
 						best, pos = dist, p
 					}
 				}
 			}
-			delete(free, pos)
+			if pos.X < 0 {
+				continue
+			}
+			for p := range cellsOf(shape.Add(pos)) {
+				delete(free, p)
+			}
 			a.X, a.Y = pos.X, pos.Y
 			a.Enemy, a.Guarding = side == 1, false
 			a.Sleeping, a.initiative = 0, 0

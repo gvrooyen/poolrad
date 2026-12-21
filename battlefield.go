@@ -7,6 +7,46 @@ const floor = 0x17
 
 type battlefield [BattleHeight][BattleWidth]byte
 
+// MONCHA 0x6c stores the footprint in its low bits. The high bit can
+// mark even a single-cell creature as large for weapon damage.
+func (a *Actor) footprint() image.Rectangle {
+	w, h := 1, 1
+	switch a.Size & 7 {
+	case 2:
+		h = 2
+	case 3:
+		w = 2
+	case 4:
+		w, h = 2, 2
+	}
+	return image.Rect(a.X, a.Y, a.X+w, a.Y+h)
+}
+
+func cellsOf(r image.Rectangle) func(func(image.Point) bool) {
+	return func(yield func(image.Point) bool) {
+		for y := r.Min.Y; y < r.Max.Y; y++ {
+			for x := r.Min.X; x < r.Max.X; x++ {
+				if !yield(image.Pt(x, y)) {
+					return
+				}
+			}
+		}
+	}
+}
+
+func (b *Battle) fits(a *Actor, pos image.Point) bool {
+	r := a.footprint()
+	for p := range cellsOf(r.Add(pos.Sub(r.Min))) {
+		if !b.field.open(p.X, p.Y) {
+			return false
+		}
+		if other := b.at(p.X, p.Y); other != nil && other != a {
+			return false
+		}
+	}
+	return true
+}
+
 // DS:2744: a wall face can be walkable even when its top blocks movement.
 func (f *battlefield) open(x, y int) bool {
 	if !inBattle(x, y) {
@@ -20,6 +60,17 @@ func (f *battlefield) open(x, y int) bool {
 }
 
 func (f *battlefield) visible(a, t *Actor) bool {
+	for p := range cellsOf(a.footprint()) {
+		for q := range cellsOf(t.footprint()) {
+			if f.clearLine(p, q) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (f *battlefield) clearLine(a, t image.Point) bool {
 	x, y := a.X, a.Y
 	dx, dy := absInt(t.X-x), absInt(t.Y-y)
 	sx, sy := 1, 1

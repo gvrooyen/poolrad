@@ -87,7 +87,7 @@ The second command requires FFmpeg with libx264 and a new output filename. It re
 
 Combat uses a 50×25 battlefield with a scrolling 7×7 view. `battlefield.go` converts the surrounding GEO walls and doors to combat tiles. `wildfield.go` generates outdoor terrain from the current overland tile. `deployment.go` places the two sides, `tactics.go` handles reactions and morale, and `missiles.go` checks range, line of sight and ammunition.
 
-Each creature still occupies one square. Deployment on crowded maps, enemy decisions and attack timing approximate the DOS game. The 56 spell entries in `spells.go` include both cleric and mage variants. Casting time, area targeting, monster abilities and level drain are approximate. Hold Person targets one creature. Wands and potions are not yet usable in combat.
+Creatures occupy 1×1, 1×2, 2×1 or 2×2 cells according to their monster records. Deployment on crowded maps, enemy decisions and attack timing approximate the DOS game. The 56 spell entries in `spells.go` include both cleric and mage variants. Casting time, area targeting, monster abilities and level drain are approximate. Hold Person targets one creature. Wands and potions are not yet usable in combat.
 
 `go test -run 'SokalCommission|TowerCampaign' -v` replays two routes through the keyboard loop. The original slot B party frees Sokal Keep and collects its reward. A separate test starts with six level-eight fighters equipped like the slot B leader. They walk from the opening tour through Stojanow Gate, fight the guards and Tyranthraxus, watch the ending from `final5.dax` and return to the clerk. Enter skips the current animation. Neither replay sets quest flags or skips battles by changing their outcome.
 

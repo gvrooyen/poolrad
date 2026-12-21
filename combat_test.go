@@ -122,6 +122,85 @@ func TestCombatRecords(t *testing.T) {
 	}
 }
 
+func TestOgreRoom(t *testing.T) {
+	// ECL 24 / GEO 31, event 6. DOS places the ogre to the left of
+	// the two orc ranks, three columns west of the party leader.
+	g := newGame(1, nil)
+	g.Mem[block], g.Mem[0x49c5] = 1, 31
+	g.enter(24)
+	g.run(4)
+	g.changed = false
+	g.Mem[posX], g.Mem[posY], g.Mem[direction] = 6, 9, 0
+	g.Party[0].Effects[1] = enchantment{Minutes: 60}
+	rounds := 0
+	started, won := false, false
+	g.show = func(g *game) string {
+		b := g.fight
+		if b == nil {
+			return "enter"
+		}
+		if !started {
+			started = true
+			if len(b.Actors) != 13 || b.morale != 80 {
+				t.Fatalf("actors %d, morale %d", len(b.Actors), b.morale)
+			}
+			for i, p := range []image.Point{{27, 12}, {26, 12}, {28, 12}, {25, 12}, {26, 11}, {25, 11}} {
+				if a := b.at(p.X, p.Y); a == nil || a.Name != "ORC" || a != b.Actors[i+6] {
+					t.Fatalf("missing orc at %v", p)
+				}
+			}
+			ogre := b.Actors[12]
+			if ogre.Name != "OGRE" || ogre.footprint() != image.Rect(24, 11, 25, 13) || b.at(24, 12) != ogre {
+				t.Fatalf("wrong ogre placement: %s %v", ogre.Name, ogre.footprint())
+			}
+		}
+		if b.Round > 25 {
+			t.Fatal("battle stalled")
+		}
+		if b.Won {
+			rounds = b.Round
+			won = b.Log == "The party has won.\n\nEach character receives 49\n\nexperience points."
+		}
+		if g.mode == "turn" {
+			return "alt-q"
+		}
+		return "enter"
+	}
+	g.move()
+	if !won || g.Mem[0x4a2e]&16 == 0 {
+		t.Fatal("expected the DOS award and journal entry 53")
+	}
+	if int(g.Mem[0x49c7]+10*g.Mem[0x49c8]) != rounds+1 || g.Party[0].Effects[1].Minutes != 59-rounds {
+		t.Fatal("clock and effects must count the step and each round once")
+	}
+}
+
+func TestLargeCreatureReach(t *testing.T) {
+	ogre := monster(1, 8)
+	b, target := missileBattle(ogre)
+	target.X, target.Y = 1, 2
+	if missileDistance(ogre, target) != 1 || missileDistance(target, ogre) != 1 {
+		t.Fatal("lower cell must be in melee range from either direction")
+	}
+	if !b.fits(ogre, image.Pt(0, 1)) || b.fits(ogre, image.Pt(1, 1)) {
+		t.Fatal("move may overlap own cells but not another actor")
+	}
+	b.field[1][1] = 0
+	if b.fits(ogre, image.Pt(1, 0)) {
+		t.Fatal("lower cell cannot pass through a wall")
+	}
+	if !b.field.visible(ogre, target) {
+		t.Fatal("lower cell has an unobstructed diagonal")
+	}
+	a := party()[0]
+	rolls := rand.New(rand.NewSource(1))
+	for range 16 {
+		if b.rollDamage(a, ogre, 0) != 8+rolls.Intn(12) || b.rollDamage(a, target, 0) != 8+rolls.Intn(8) {
+			t.Fatal("long sword should roll d12 against ogre and d8 against normal target")
+		}
+	}
+}
+
 func TestCombatQuickVictory(t *testing.T) {
 	p := party()
 	xp := p[0].XP

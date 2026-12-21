@@ -7,6 +7,13 @@ import (
 )
 
 func (g *game) advanceTime(minutes int) {
+	g.advanceClock(minutes)
+	for _, p := range g.Party {
+		p.tickMagic(minutes)
+	}
+}
+
+func (g *game) advanceClock(minutes int) {
 	carry := minutes
 	for i, limit := range [...]int{10, 6, 24, 30, 12} {
 		carry += int(g.Mem[0x49c7+i])
@@ -14,9 +21,6 @@ func (g *game) advanceTime(minutes int) {
 		carry /= limit
 	}
 	g.Mem[0x49cc] += uint16(carry)
-	for _, p := range g.Party {
-		p.tickMagic(minutes)
-	}
 }
 
 func (p *Actor) spellSummary() string {

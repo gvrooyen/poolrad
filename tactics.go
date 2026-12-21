@@ -21,8 +21,9 @@ func (b *Battle) step(a *Actor, p image.Point) bool {
 		b.Moves = 0
 		return false
 	}
+	destination := a.footprint().Add(p.Sub(image.Pt(a.X, a.Y)))
 	for _, t := range b.Actors {
-		if t.Enemy != a.Enemy && !t.ran && t.HP > 0 && !t.helpless() && missileDistance(t, a) == 1 && max(absInt(t.X-p.X), absInt(t.Y-p.Y)) > 1 {
+		if t.Enemy != a.Enemy && !t.ran && t.HP > 0 && !t.helpless() && missileDistance(t, a) == 1 && !destination.Inset(-1).Overlaps(t.footprint()) {
 			b.strike(t, a)
 			if a.HP == 0 {
 				return false
@@ -116,6 +117,9 @@ func (b *Battle) breakRanks(a *Actor) bool {
 			}
 			a.HP = 0
 			b.Log = a.Name + " surrenders"
+			if b.show != nil {
+				b.show("result")
+			}
 			return true
 		}
 	}
@@ -140,7 +144,7 @@ func (b *Battle) breakRanks(a *Actor) bool {
 				b.escape(a)
 				return true
 			}
-			if _, seen := prev[q]; !seen && b.field.open(q.X, q.Y) && b.at(q.X, q.Y) == nil {
+			if _, seen := prev[q]; !seen && b.fits(a, q) {
 				prev[q] = p
 				queue = append(queue, q)
 			}

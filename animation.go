@@ -9,6 +9,7 @@ import (
 // Positions use thirds of a tile, the DOS projectile step (eight pixels).
 type combatPose struct {
 	action *Actor
+	fallen *Actor
 	point  image.Point
 	sprite image.Image
 }
@@ -83,6 +84,7 @@ func (b *Battle) effect(t *Actor, id int) {
 	}
 	b.pose.point = image.Pt(t.X*3, t.Y*3)
 	if id == 11 {
+		b.pose.fallen = t
 		playSound(5)
 	}
 	for frame := range 4 {

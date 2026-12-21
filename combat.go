@@ -292,7 +292,7 @@ func (b *Battle) next() {
 
 func (b *Battle) at(x, y int) *Actor {
 	for _, a := range b.Actors {
-		if a.HP > 0 && !a.ran && a.X == x && a.Y == y {
+		if a.HP > 0 && !a.ran && image.Pt(x, y).In(a.footprint()) {
 			return a
 		}
 	}
@@ -300,6 +300,17 @@ func (b *Battle) at(x, y int) *Actor {
 }
 
 func inBattle(x, y int) bool { return x >= 0 && y >= 0 && x < BattleWidth && y < BattleHeight }
+
+func (b *Battle) rollDamage(a, t *Actor, hand int) int {
+	dice, sides, bonus := a.Dice[hand], a.Sides[hand], a.Bonus[hand]
+	if hand == 0 && (t.Size > 128 || t.Size&7 > 1) {
+		if i, w := a.readyWeapon(); i >= 0 && w[2] != 0 && w[3] != 0 {
+			dice, sides = int(w[2]), int(w[3])
+			bonus += int(int8(w[4])) - int(int8(w[11]))
+		}
+	}
+	return max(1, b.roll(dice, sides)+bonus)
+}
 
 func (b *Battle) strike(a, t *Actor) bool {
 	if t.hiddenFrom(a) {
@@ -325,7 +336,7 @@ func (b *Battle) strike(a, t *Actor) bool {
 			need := a.toHit(t)
 			roll := b.roll(1, 20)
 			if roll == 20 || (roll != 1 && roll >= need) {
-				damage += max(1, b.roll(a.Dice[hand], a.Sides[hand])+a.Bonus[hand])
+				damage += b.rollDamage(a, t, hand)
 			}
 		}
 	}
@@ -336,7 +347,10 @@ func (b *Battle) strike(a, t *Actor) bool {
 func (b *Battle) hurt(a, t *Actor, damage int) {
 	if damage == 0 {
 		playSound(9)
-		b.Log = a.Name + " misses " + t.Name
+		b.Log = a.Name + "\nattacks\n" + t.Name + "\nand misses"
+		if b.show != nil {
+			b.show("result")
+		}
 		return
 	}
 	playSound(7)
@@ -344,26 +358,30 @@ func (b *Battle) hurt(a, t *Actor, damage int) {
 	t.removeMagic(21)
 	over := damage - t.HP
 	t.HP = max(0, -over)
-	b.Log = fmt.Sprintf("%s hits %s for %d", a.Name, t.Name, damage)
+	b.Log = fmt.Sprintf("%s\nattacks\n%s\nhitting for %d\npoints of damage", a.Name, t.Name, damage)
 	if t.casting != 0 {
 		t.casting, t.castTarget, t.initiative = 0, nil, 0
 		t.readingScroll = false
 		b.Log += ". Spell lost!"
 	}
+	if b.show != nil {
+		b.show("result")
+	}
 	if t.HP == 0 {
 		t.initiative = 0
 		t.Dead = over >= 10
+		b.Log += "\n" + t.Name + " goes down"
 		if t.Dead {
-			b.Log += " (killed)"
+			b.Log += "\nand is killed"
 		} else if over > 0 {
 			t.bleeding = over
-			b.Log += " (dying)"
-		} else {
-			b.Log += " (down)"
+			b.Log += "\nand is dying"
 		}
 		b.effect(t, 11)
 		if !t.Enemy {
-			b.field[t.Y][t.X] = 31
+			for cell := range cellsOf(t.footprint()) {
+				b.field[cell.Y][cell.X] = 31
+			}
 		}
 	}
 }
@@ -379,16 +397,22 @@ func (b *Battle) pursue(a *Actor) {
 		queue = queue[1:]
 		for _, d := range steps {
 			q := p.Add(d)
-			if _, seen := prev[q]; seen || !b.field.open(q.X, q.Y) {
+			if _, seen := prev[q]; seen {
 				continue
 			}
 			prev[q] = p
-			t := b.at(q.X, q.Y)
-			if t == nil {
+			if b.fits(a, q) {
 				queue = append(queue, q)
 				continue
 			}
-			if t.Enemy == a.Enemy || t.hiddenFrom(a) {
+			var t *Actor
+			for cell := range cellsOf(a.footprint().Add(q.Sub(start))) {
+				if other := b.at(cell.X, cell.Y); other != nil && other.Enemy != a.Enemy && !other.hiddenFrom(a) {
+					t = other
+					break
+				}
+			}
+			if t == nil {
 				continue
 			}
 			var path []image.Point
