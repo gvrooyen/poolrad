@@ -260,10 +260,22 @@ func (g *game) run(vector int) {
 				}
 			}
 		case 11:
-			for i := 0; i < max(1, y) && len(g.enemies) < 63; i++ {
-				if m := monster(g.disk(), x); m != nil {
-					m.Icon = z
-					g.enemies = append(g.enemies, m)
+			if len(g.enemies) >= 63 {
+				continue
+			}
+			if m := monster(g.disk(), x); m != nil {
+				// DOS rolls the five variable colour pairs once per record,
+				// even when CPIC supplies the actual image for the whole group.
+				m.Icon = z
+				m.Look.Colors[3] = 0xc4
+				for _, i := range [...]int{0, 1, 2, 4, 5} {
+					c := byte(1 + g.rng.Intn(6))
+					m.Look.Colors[i] = (c+8)<<4 | c
+				}
+				for range min(max(1, y), 63-len(g.enemies)) {
+					member := *m
+					member.Items = slices.Clone(m.Items)
+					g.enemies = append(g.enemies, &member)
 				}
 			}
 		case 12:

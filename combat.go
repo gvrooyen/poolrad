@@ -161,7 +161,9 @@ func (g *game) battle() *Battle {
 		b.partyFacing = b.Actors[0].facing
 	}
 	for _, a := range b.Actors {
-		a.ran, a.delayed, a.turned, a.usedTurn = false, false, false, false
+		// Keep an unplaced hero in the initiative list but off the field.
+		a.ran = !inBattle(a.X, a.Y)
+		a.delayed, a.turned, a.usedTurn = false, false, false
 		a.aiTarget, a.preference, a.autoCast = nil, 0, false
 		if !a.Enemy && a.Morale >= 128 && (a.Morale&127 == 0 || a.Morale&127 > 102) {
 			a.Morale = 128 + b.morale

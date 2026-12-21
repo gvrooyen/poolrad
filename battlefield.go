@@ -270,37 +270,3 @@ func northeast(n, e, above, right int) [4]byte {
 }
 
 var steps = [...]image.Point{{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}}
-
-// Prefer the connected floor nearest the party square. If it is an isolated
-// pocket, choose a component that fits everyone, or the largest available.
-func (f *battlefield) deploymentFloor(need int) []image.Point {
-	var seen [BattleHeight][BattleWidth]bool
-	var best []image.Point
-	bestDistance := BattleWidth + BattleHeight
-	for y := range BattleHeight {
-		for x := range BattleWidth {
-			if seen[y][x] || !f.open(x, y) {
-				continue
-			}
-			cells := []image.Point{{x, y}}
-			seen[y][x] = true
-			distance := BattleWidth + BattleHeight
-			for i := 0; i < len(cells); i++ {
-				c := cells[i]
-				distance = min(distance, absInt(c.X-26)+absInt(c.Y-13))
-				for _, d := range steps {
-					p := c.Add(d)
-					if f.open(p.X, p.Y) && !seen[p.Y][p.X] {
-						seen[p.Y][p.X] = true
-						cells = append(cells, p)
-					}
-				}
-			}
-			if (len(best) < need && len(cells) > len(best)) ||
-				(len(cells) >= min(need, len(best)) && distance < bestDistance) {
-				best, bestDistance = cells, distance
-			}
-		}
-	}
-	return best
-}

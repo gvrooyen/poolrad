@@ -90,25 +90,25 @@ func TestDeployRingOrder(t *testing.T) {
 }
 
 func TestDeployOverflow(t *testing.T) {
-	var g game
-	g.Party = []*Actor{{HP: 1}, {HP: 1}}
-	for range 40 {
-		g.enemies = append(g.enemies, &Actor{HP: 1})
+	// The Slums patrol at (9,2) requests 61 monsters, but the DOS
+	// initiative scan only visits 45 actors including the six heroes.
+	g := newGame(1, nil)
+	g.Area, g.Geo = 20, record("geo", 2, 20)
+	g.Mem[posX], g.Mem[posY], g.Mem[direction] = 9, 2, 3
+	for _, group := range [][2]int{{3, 4}, {63, 1}, {2, 56}} {
+		for range group[1] {
+			g.enemies = append(g.enemies, monster(2, group[0]))
+		}
 	}
 	var b Battle
-	b.field[13][26] = floor // isolated pocket
-	for x := range 42 {
-		b.field[3][x] = floor
-	}
+	g.mapField(&b.field)
 	g.deploy(&b)
-	seen := map[int]bool{}
-	for _, a := range b.Actors {
-		if a.Y != 3 || !b.field.open(a.X, a.Y) || seen[a.X] {
-			t.Fatalf("unreachable, blocked or occupied cell at %d,%d", a.X, a.Y)
-		}
-		seen[a.X] = true
+	if len(b.Actors) != 45 {
+		t.Fatalf("deployed %d actors", len(b.Actors))
 	}
-	if len(seen) != 42 {
-		t.Fatalf("deployed %d actors", len(seen))
+	for _, a := range b.Actors {
+		if !b.field.open(a.X, a.Y) || b.at(a.X, a.Y) != a {
+			t.Fatalf("blocked or occupied cell at %d,%d", a.X, a.Y)
+		}
 	}
 }

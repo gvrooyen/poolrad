@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image/png"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -11,13 +12,13 @@ import (
 // Same keys as the interactive game. No teleportation or quest state edits.
 const tour = "........."
 const clerk = "!^^^.^^<^....."
-const slums = "!^>^<^^^^^^<^^^>^^c....cctMQ.ve"
-const docks = "!^^<^^^>^f^^^<^>^^^^^^^^<^>^<^.>^^^^.."
+const slums = "!^>^<^^^^^^<^^^>^^c....cct"
+const docks = "!^^<^^^>^^^^<^>^^^^^^^^<^>^<^.>^^^^.."
 const keep = "^^^<^^^^^!^^^^^^^^!^^^^^^^^!^^^^^^^^!^^^^^^^^!^^^^^^^^"
 const prepare = "ennnnmm3n1eyrrc1cdee"
 
 func TestJourney(t *testing.T) {
-	keys := tour + clerk + slums + docks + keep
+	keys := tour + clerk + slums
 	dir := os.Getenv("PHLAN_FRAMES")
 	frame, wins := 0, 0
 	var heardSlums, heardKeep bool
@@ -33,6 +34,22 @@ func TestJourney(t *testing.T) {
 		}
 		if g.fight != nil && g.fight.Won {
 			wins++
+		}
+		// Cast Sleep twice before switching to Quick, leaving two slots
+		// for Magic Missile and Shield at camp.
+		if g.Area == 20 && g.mode == "turn" && keys == "" {
+			mage := g.Party[4]
+			switch {
+			case mage.countSpell(21) < 2:
+				keys = "MQ.ve" + docks + keep
+			case g.fight.Actors[g.fight.Turn] == mage:
+				keys = "cct"
+			default:
+				keys = "."
+			}
+		}
+		if g.Area == 20 && wins == 1 && slices.Contains(g.options, "Flee") {
+			keys = "f" + keys
 		}
 		// Patrols arrive at a variable point along the keep corridor.
 		if g.Area == 21 && strings.Contains(g.text, "PACK OF UNDEAD") && g.mode == "choice" {

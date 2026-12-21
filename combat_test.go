@@ -145,10 +145,9 @@ func TestOgreRoom(t *testing.T) {
 	g.run(4)
 	g.changed = false
 	g.Mem[posX], g.Mem[posY], g.Mem[direction] = 6, 9, 0
-	// DOS slot I, Up, Alt-Q. Starting from seed 42, DOS made 12
-	// calls before terrain generation (d4, d13, ten d6). Start at
-	// that boundary so title timing can't affect the combat trace.
-	dice := &recordedDice{state: 0x7f52abde}
+	// DOS slot I, Up, Alt-Q. Skip only the title d4 and load d13
+	// from seed 42. The two LOAD_MONSTER records roll ten d6.
+	dice := &recordedDice{state: 0xe0a11820}
 	g.rng = dice
 	g.Party[0].Effects[1] = enchantment{Minutes: 60}
 	rounds := 0
@@ -183,7 +182,7 @@ func TestOgreRoom(t *testing.T) {
 			rounds = b.Round
 			// CRC of the original DOS Random(word) result/bound pairs,
 			// including the final d100 scan for all 13 combatants.
-			if rounds != 4 || len(dice.tape) != 1640*4 || crc32.ChecksumIEEE(dice.tape) != 0x9fb6aed7 {
+			if rounds != 4 || len(dice.tape) != 1650*4 || crc32.ChecksumIEEE(dice.tape) != 0x5c98c21f {
 				t.Fatalf("round %d: %d rolls, CRC %08x", rounds, len(dice.tape)/4, crc32.ChecksumIEEE(dice.tape))
 			}
 			for i, hp := range []int{46, 38, 16, 23, 19, 21} {

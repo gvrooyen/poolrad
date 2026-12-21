@@ -244,7 +244,12 @@ func (g *game) combat() {
 	}
 	g.Mem[0x6de3], g.Mem[0x6de6] = 0, 0
 	g.Mem[0x6dc7] = 0
-	g.Mem[0x6dc8] = uint16(len(g.enemies))
+	g.Mem[0x6dc8] = 0
+	for _, a := range b.Actors {
+		if a.Enemy && (a.HP <= 0 || a.ran) {
+			g.Mem[0x6dc8]++
+		}
+	}
 	if !b.Won && b.Fled {
 		g.Mem[0x6dc7] = 129
 	} else if !b.Won {

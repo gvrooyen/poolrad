@@ -81,11 +81,6 @@ func (g *game) deploy(b *Battle) {
 		bx, by = ahead(bx, by, facing)
 	}
 	g.Mem[0x6dc1] = uint16(absInt(bx) + absInt(by))
-	floorCells := b.field.deploymentFloor(len(g.Party) + len(g.enemies))
-	free := make(map[image.Point]bool, len(floorCells))
-	for _, p := range floorCells {
-		free[p] = true
-	}
 	for side, group := range [][]*Actor{g.Party, g.enemies} {
 		active := 0
 		for _, a := range group {
@@ -95,43 +90,21 @@ func (g *game) deploy(b *Battle) {
 		}
 		d := (facing + 2*side) % 4
 		cells := g.placement(side*bx, side*by, d, max(1, (active+1)/2), side == 1)
-		front := squareOrigin(side*bx, side*by).Add(frontOrigin[d])
 		for _, a := range group {
-			if a == nil || len(free) == 0 {
+			if a == nil {
 				continue
-			}
-			shape := image.Rectangle{Max: a.footprint().Size()}
-			fits := func(p image.Point) bool {
-				for q := range cellsOf(shape.Add(p)) {
-					if !free[q] {
-						return false
-					}
-				}
-				return true
 			}
 			pos := image.Pt(-1, -1)
 			for _, p := range cells {
-				if fits(p) {
+				if b.fits(a, p) {
 					pos = p
 					break
 				}
 			}
-			if pos.X < 0 {
-				// Exhausted the four squares: keep overflow on connected
-				// ground nearest the front, breaking ties in flood order.
-				best := BattleWidth*BattleWidth + BattleHeight*BattleHeight
-				for _, p := range floorCells {
-					v := p.Sub(front)
-					if dist := v.X*v.X + v.Y*v.Y; dist < best && fits(p) {
-						best, pos = dist, p
-					}
-				}
-			}
-			if pos.X < 0 {
+			// DOS drops monsters that do not fit in the four deployment
+			// squares. Party members always retain their roster index.
+			if pos.X < 0 && side == 1 {
 				continue
-			}
-			for p := range cellsOf(shape.Add(pos)) {
-				delete(free, p)
 			}
 			a.X, a.Y = pos.X, pos.Y
 			a.Enemy, a.Guarding = side == 1, false
