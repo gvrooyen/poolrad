@@ -112,17 +112,20 @@ func (b *Battle) applyMagic(a, t *Actor, id, level int) {
 			t.Age++
 		}
 	case 56:
+		class, cost := -1, 0
+		for c, l := range t.Levels {
+			if l > 0 && l+1 < len(thresholds[c]) && (class < 0 || thresholds[c][l+1] < cost) {
+				class, cost = c, thresholds[c][l+1]
+			}
+		}
+		if class < 0 {
+			return
+		}
 		gain := t.LostHP / t.Drained
-		t.LostHP -= gain
-		t.Drained--
+		t.changeLevels(classBits[class], 1)
+		t.XP = max(t.XP, cost)
 		t.HP += gain
 		t.MaxHP += gain
-		t.Level++
-		if t.Class == 0 {
-			t.Cleric = t.Level
-		} else if t.Class == 5 {
-			t.Mage = t.Level
-		}
 		return
 	}
 	t.Effects[id] = e

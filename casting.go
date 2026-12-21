@@ -254,6 +254,10 @@ func (b *Battle) resolve(a, center *Actor, id int) {
 	}
 	count := 0
 	for _, t := range targets {
+		if (id == 10 || id == 21) && (t.Traits[107] && b.roll(1, 100) <= 90 || t.Traits[124] && b.roll(1, 100) <= 30) {
+			b.Log = t.Name + " resists"
+			continue
+		}
 		if t.Traits[125] && (id == 10 || id == 21 || id == 23 || id == 49) || t.Traits[108] && (id == 10 || id == 21) || (t.Traits[109] || t.Traits[111]) && (id == 23 || id == 49) || t.Traits[106] && b.roll(1, 100) <= 15 {
 			b.Log = t.Name + " resists"
 			continue

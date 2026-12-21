@@ -12,7 +12,7 @@ import (
 const tour = "........."
 const clerk = "!^^^.^^<^....."
 const slums = "!^>^<^^^^^^<^^^>^^c..cct.vnr.pr.eantcctMQ.ve"
-const docks = "!^^<^^^>^^^^<^>^^^^^^^^<^>^<^.>^^^^.."
+const docks = "!^^<^^^>^f^^^<^>^^^^^^^^<^>^<^.>^^^^.."
 const keep = "^^^<^^^^^!^^^^^^^^!^^^^^^^^!^^^^^^^^!^^^^^^^^!^^^^^^^^"
 const prepare = "ennnnmm3n1eyrrc1cdee"
 

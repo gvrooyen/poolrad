@@ -10,6 +10,9 @@ import (
 
 type Actor struct {
 	Name                              string
+	Levels                            [8]int
+	Gender                            int
+	Look                              appearance
 	HP, MaxHP, AC, XP, X, Y, Icon     int
 	THAC0, Dex, Level, Move, Reward   int
 	Dice, Sides, Bonus, Attacks       [2]int
@@ -71,6 +74,10 @@ func decodeActor(d []byte) *Actor {
 	a.Age, a.SaveBonus = int(binary.LittleEndian.Uint16(d[0x30:])), int(int8(d[0x101]))
 	a.Drained, a.LostHP = int(d[0x74]), int(d[0x75])
 	a.Alignment, a.Class, a.ClassMask = int(d[0xa0]), int(d[0x2f]), int(d[0xb0])
+	a.Gender = int(d[0x9e])
+	for i := range a.Levels {
+		a.Levels[i] = int(d[0x96+i])
+	}
 	for i := range a.Stats {
 		a.Stats[i] = int(d[0x10+i])
 		a.Money[i] = int(binary.LittleEndian.Uint16(d[0x88+2*i:]))
@@ -89,6 +96,7 @@ func party() []*Actor {
 	for i := 1; i <= 6; i++ {
 		d, _ := os.ReadFile(fmt.Sprintf("chrdatb%d.sav", i))
 		if a := decodeActor(d); a != nil {
+			a.Look = savedLook(d)
 			inventory, _ := os.ReadFile(fmt.Sprintf("chrdatb%d.itm", i))
 			a.Items = items(inventory)
 			p = append(p, a)
@@ -119,6 +127,9 @@ type Battle struct {
 	Fled                              bool
 	surprise, morale, strength, bonus int
 	noMagic, quickMagic               bool
+	coins                             [7]int
+	loot                              []Item
+	duel, noLoot                      bool
 	target                            *Actor
 	spellID                           int
 	clouds                            []cloud
@@ -132,6 +143,8 @@ func (g *game) battle() *Battle {
 	b := &Battle{rng: g.rng, field: g.buildField(), Log: "A battle begins!", outdoors: g.Mem[0x49e6] == 0}
 	b.surprise, b.morale = int(g.Mem[0x6dcb]), min(100, int(g.Mem[0x6dc6]))
 	b.bonus, b.noMagic = int(g.Mem[0x6e72]), g.Mem[0x49e5] != 0
+	b.coins, b.loot = g.coins, g.stock
+	b.duel, b.noLoot = g.Mem[0x6de6] != 0, g.Mem[0x6de3] == 1
 	g.Mem[0x6dcb] = 0
 	g.deploy(b)
 	for _, a := range b.Actors {
@@ -155,13 +168,12 @@ func (b *Battle) roll(n, sides int) int {
 }
 
 func (b *Battle) next() {
-	heroes, foes, reward := 0, 0, 0
+	heroes, foes := 0, 0
 	for _, a := range b.Actors {
 		if a.ran {
 			continue
 		}
 		if a.Enemy {
-			reward += a.Reward
 			if a.HP > 0 {
 				foes++
 			}
@@ -173,16 +185,17 @@ func (b *Battle) next() {
 		b.Done = true
 		b.Won = heroes > 0
 		if b.Won {
+			share := b.victoryShare()
 			for _, a := range b.Actors {
 				a.bleeding = 0
-				if !a.Enemy && !a.ran && a.HP > 0 {
-					a.XP += reward / heroes
+				if !a.Enemy && !a.ran && a.HP > 0 && !a.active(36) {
+					a.award(share)
 				}
 				if a.recovery > 0 {
 					a.HP, a.recovery = min(a.MaxHP, a.recovery), 0
 				}
 			}
-			b.Log = fmt.Sprintf("Victory! %d XP each", reward/heroes)
+			b.Log = fmt.Sprintf("Victory! %d XP per share", share)
 		} else if b.Fled {
 			b.Log = "The party has fled!"
 		} else {

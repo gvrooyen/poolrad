@@ -241,28 +241,16 @@ func (g *game) run(vector int) {
 			g.pic = x
 			g.head = g.read(0x6de1)
 		case 15, 16:
-			g.input = ""
-			for {
-				key := g.key("input")
-				if key == "enter" {
-					break
-				}
-				if key == "backspace" && len(g.input) > 0 {
-					g.input = g.input[:len(g.input)-1]
-				} else if len(key) == 1 && len(g.input) < 40 {
-					g.input += strings.ToUpper(key)
-				}
-			}
+			input := g.readInput(40)
 			if op == 15 {
-				v, _ := strconv.Atoi(g.input)
+				v, _ := strconv.Atoi(input)
 				g.write(b.addr, v)
 			} else {
-				if g.input == "" {
-					g.input = " "
+				if input == "" {
+					input = " "
 				}
-				g.storeString(b.addr, g.input)
+				g.storeString(b.addr, input)
 			}
-			g.input = ""
 		case 17, 18:
 			if op == 18 && g.text != "" {
 				g.pause()

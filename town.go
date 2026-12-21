@@ -154,60 +154,89 @@ func (g *game) temple() {
 	}
 }
 
-var thresholds = map[int][]int{
-	0: {0, 0, 1501, 3001, 6001, 13001, 27501},
-	2: {0, 0, 2001, 4001, 8001, 18001, 35001, 70001, 125001},
-	5: {0, 0, 2501, 5001, 10001, 22501, 40001},
-	6: {0, 0, 1251, 2501, 5001, 10001, 20001, 42501, 70001, 110001},
+// Training spends the smallest denominations first and makes exact change.
+func (g *game) trainingFunds() ([7]int, bool) {
+	values := [...]int{1, 10, 100, 200, 1000}
+	owed := 1000 * 200
+	coins := g.Money
+	for i, value := range values {
+		if owed <= 0 {
+			break
+		}
+		n := min(coins[i], owed/value+1)
+		coins[i] -= n
+		owed -= n * value
+	}
+	affordable := owed < 200 // round the available funds up to the next GP
+	for i := len(values) - 1; i >= 0 && owed < 0; i-- {
+		coins[i] += -owed / values[i]
+		owed %= values[i]
+	}
+	return coins, affordable
 }
 
-func (g *game) trainMagic(p *Actor, level int) bool {
-	switch p.Class {
-	case 0:
-		counts := [...][3]int{{}, {1}, {2}, {2, 1}, {3, 2}, {3, 3, 1}, {3, 3, 2}}[level]
-		for i, count := range counts {
-			if count > 0 {
-				count += min([3]int{2, 2, 1}[i], max(0, p.Stats[2]-12-2*i))
-			}
-			p.Slots[i] = count
+func (p *Actor) changeLevels(mask, delta int) {
+	// Preserve modifiers in the SAV and on readied gear by applying only
+	// the change in base THAC0 and saves.
+	oldHit, oldSaves, adjusted := p.baseTHAC0(), p.baseSaves(), p.Saves
+	for c, level := range p.Levels {
+		if level == 0 || mask&classBits[c] == 0 {
+			continue
 		}
-		p.Cleric = level
-		for id := 1; id <= 55; id++ {
-			s := spells[id]
-			if !s.Mage && p.Slots[s.slot()] > 0 {
-				p.Known[id] = true
-			}
+		p.Levels[c] += delta
+		if delta > 0 && p.Drained > 0 {
+			p.LostHP -= p.LostHP / p.Drained
+			p.Drained--
 		}
-	case 5:
-		counts := [...][3]int{{}, {1}, {2}, {2, 1}, {3, 2}, {4, 2, 1}, {4, 2, 2}}[level]
+	}
+	p.deriveLevels()
+	p.THAC0 += p.baseTHAC0() - oldHit
+	for i := range p.Saves {
+		p.Saves[i] += adjusted[i] - oldSaves[i]
+	}
+}
+
+func (g *game) promote(p *Actor, mask int) {
+	p.changeLevels(mask, 1)
+	if mask&classBits[5] != 0 {
 		var ids []int
 		for id := 1; id <= 55; id++ {
 			s := spells[id]
-			if s.Mage && !p.Known[id] && counts[s.Level-1] > 0 {
+			if s.Mage && !p.Known[id] && p.Slots[s.slot()] > 0 {
 				ids = append(ids, id)
 			}
 		}
-		if len(ids) > 0 {
-			id := g.bookPick(p.Name+": learn one spell", ids)
-			if id == 0 {
-				return false
+		for len(ids) > 0 {
+			if id := g.bookPick(p.Name+": learn one spell", ids); id != 0 {
+				p.Known[id] = true
+				break
 			}
-			p.Known[id] = true
 		}
-		copy(p.Slots[3:], counts[:])
-		p.Mage = level
 	}
-	return true
+	gain := g.gainHP(p, mask)
+	p.MaxHP += gain
+	p.HP += gain
+	g.text = fmt.Sprintf("Congratulations! %s gains %d HP.", p.Name, gain)
 }
 
 func (g *game) training() {
+	hall := int(g.Mem[0x6da8]) & 15
+	if hall == 0 {
+		return
+	}
 	for {
 		p := g.Party[g.Selected]
-		next := p.Level + 1
-		table := thresholds[p.Class]
-		g.text = fmt.Sprintf("Training hall    %s    Level %d    XP %d    Funds %d GP", p.Name, p.Level, p.XP, g.goldValue())
-		if next < len(table) {
-			g.text += fmt.Sprintf("\nNext level: %d XP. Training costs 1000 GP.", table[next])
+		g.text = fmt.Sprintf("%s    XP %d    Funds %d GP\nTraining costs 1000 GP.", p.Name, p.XP, g.goldValue())
+		for c, level := range p.Levels {
+			if level == 0 || hall&classBits[c] == 0 {
+				continue
+			}
+			g.text += fmt.Sprintf("\n%s level %d", classNames[c], level)
+			if level+1 < len(thresholds[c]) && !p.atRaceLimit(c) {
+				g.text += fmt.Sprintf("    Next: %d XP", thresholds[c][level+1])
+			} else {
+				g.text += " (maximum)"
+			}
 		}
 		switch g.choose("Train", "Next", "Exit") {
 		case 1:
@@ -217,30 +246,35 @@ func (g *game) training() {
 			g.text = ""
 			return
 		}
-		if p.HP <= 0 || next >= len(table) || p.XP < table[next] {
-			g.text = "Not eligible for training."
-			g.pause()
-			continue
-		}
-		funds := g.Money
-		if !g.pay(1000) {
-			continue
-		}
-		if !g.trainMagic(p, next) {
-			g.Money = funds
-			continue
-		}
-		p.Level++
-		gain := 1 + g.rng.Intn(map[int]int{0: 8, 2: 10, 5: 4, 6: 6}[p.Class])
-		p.MaxHP += gain
-		p.HP += gain
-		if p.Class == 2 {
-			p.THAC0--
-			if p.Level == 7 {
-				p.Attacks[0] = 3
+		funds, affordable := g.trainingFunds()
+		switch {
+		case p.HP <= 0 || p.Dead || p.Poisoned || p.helpless():
+			g.text = "We only train conscious people."
+		case !affordable:
+			g.text = "Training costs 1000 GP."
+		default:
+			mask := p.trainingMask() & hall
+			if p.ClassMask&hall == 0 {
+				g.text = "We don't train that class here."
+				break
 			}
+			if mask == 0 {
+				g.text = "Not enough experience."
+				break
+			}
+			g.text = p.Name + " will become:"
+			for c, level := range p.Levels {
+				if mask&classBits[c] != 0 {
+					g.text += fmt.Sprintf("\na level %d %s", level+1, classNames[c])
+				}
+			}
+			g.text += "\nDo you wish to train?"
+			if g.choose("Yes", "No") != 0 {
+				continue
+			}
+			g.Money = funds
+			g.promote(p, mask)
 		}
-		g.text = fmt.Sprintf("%s reaches level %d and gains %d HP.", p.Name, p.Level, gain)
 		g.pause()
 	}
 }

@@ -66,16 +66,28 @@ func (b *Battle) weaponHit(a, t *Actor, damage int, ranged bool) {
 				t.HP = 0
 				break
 			}
-			loss := t.MaxHP / t.Level
+			class, total := 0, 0
+			for c, l := range t.Levels {
+				total += l
+				if l >= t.Levels[class] {
+					class = c
+				}
+			}
+			loss := t.MaxHP / max(1, total)
 			t.LostHP += loss
 			t.MaxHP -= loss
-			t.HP = min(t.HP, t.MaxHP)
-			t.Level--
+			t.HP = max(0, t.HP-loss)
+			t.Dead = t.HP == 0
 			t.Drained++
-			if t.Class == 0 {
-				t.Cleric = t.Level
-			} else if t.Class == 5 {
-				t.Mage = t.Level
+			t.changeLevels(classBits[class], -1)
+			t.XP = 0
+			for c, l := range t.Levels {
+				if l == t.Level && l < len(thresholds[c]) {
+					t.XP = max(t.XP, thresholds[c][l])
+				}
+			}
+			if t.Dead {
+				break
 			}
 		}
 		b.Log = t.Name + " is drained"

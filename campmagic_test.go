@@ -111,23 +111,28 @@ func TestCampKnock(t *testing.T) {
 }
 
 func TestTrainingSpells(t *testing.T) {
-	g := newGame(1, campKeys(t, "tee"))
+	g := newGame(1, campKeys(t, "tne"))
+	g.Mem[0x6da8] = 0x71
 	g.Selected = 4
 	p := g.Party[4]
 	p.XP = thresholds[5][5]
-	g.Money[3] = 1000
+	g.Money[3] = 2000
 	funds := g.Money
 	g.training()
 	if g.Money != funds || p.Level != 4 || p.Mage != 4 {
 		t.Fatal("cancelling training charged funds or changed level")
 	}
-	g.show = campKeys(t, "t1ce")
+	g.show = campKeys(t, "tye1ce") // once confirmed, Exit repeats the spell pick
 	g.training()
 	if p.Mage != 5 || !p.Known[10] || p.Slots != [6]int{0, 0, 0, 4, 2, 1} {
 		t.Fatal("mage progression", p.Mage, p.Slots)
 	}
 	c := g.Party[2]
-	g.trainMagic(c, 6)
+	g.Mem[0x6da8] = 0x72
+	g.Selected = 2
+	c.XP = thresholds[0][6]
+	g.show = campKeys(t, "tyce")
+	g.training()
 	if c.Cleric != 6 || c.Slots != [6]int{5, 5, 3} || !c.Known[42] || c.Known[56] {
 		t.Fatal("cleric progression", c.Cleric, c.Slots)
 	}

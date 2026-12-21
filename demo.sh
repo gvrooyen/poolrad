@@ -18,13 +18,13 @@ BEGIN {
  shot(247,2); shot(248,1.6); sequence(249,276,.08); sequence(277,296,.16); shot(297,2)
  shot(424,1.6); sequence(425,430,.24); sequence(431,447,.12); shot(448,1.4)
  shot(593,1.6); shot(594,1.4); sequence(595,600,.2); shot(601,2)
- sequence(760,762,.4); shot(763,2.5); shot(765,3); shot(795,4); sequence(796,800,.28)
- shot(801,1.6); shot(802,2); shot(804,4); sequence(805,813,.24)
- shot(816,2.5); shot(817,2); sequence(818,824,.32); shot(825,1)
- sequence(826,829,.24); shot(830,1.6); sequence(980,983,.4); shot(984,2)
- sequence(985,989,.32); sequence(990,991,1); sequence(992,995,1.6)
- sequence(996,1001,2); shot(1002,1.6); shot(1003,3)
- print "file 1003.png"
+ sequence(760,762,.4); shot(763,2.5); shot(765,3); shot(796,4); sequence(797,801,.28)
+ shot(802,1.6); shot(803,2); shot(805,4); sequence(806,810,.24)
+ shot(811,2.5); shot(812,2); sequence(813,814,.32); shot(815,1)
+ sequence(816,819,.24); shot(820,1.6); sequence(961,965,.4); shot(966,2)
+ sequence(967,971,.32); sequence(972,973,1); sequence(974,977,1.6)
+ sequence(978,983,2); shot(984,1.6); shot(985,3)
+ print "file 0985.png"
 }' >"$tmp/cuts"
 ffmpeg -v error -nostdin -f concat -i "$tmp/cuts" -vf 'fps=25,scale=1280:960:flags=neighbor' \
   -c:v libx264 -crf 15 -pix_fmt yuv420p -movflags +faststart -n "${1:-phlan.mp4}"

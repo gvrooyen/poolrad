@@ -101,8 +101,8 @@ func interactive(g *game) string {
 func main() {
 	runtime.LockOSThread()
 	g := newGame(time.Now().UnixNano(), interactive)
-	if len(g.Party) != 6 || len(record("ecl", 3, 0)) < 22 || len(record("8x8d", 1, 201)) < 65*8 {
-		fmt.Fprintln(os.Stderr, "Run from the game data directory with the DAX archives and six chrdatb saves.")
+	if len(record("ecl", 3, 0)) < 22 || len(record("8x8d", 1, 201)) < 65*8 {
+		fmt.Fprintln(os.Stderr, "Run from the game data directory with the DAX archives and items.")
 		os.Exit(1)
 	}
 	if C.openDisplay() == 0 {

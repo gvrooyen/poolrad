@@ -38,6 +38,7 @@ type game struct {
 	pic, head, sprite        int
 	enemies                  []*Actor
 	fight                    *Battle
+	sheet                    *characterSheet
 	speed                    int
 	restSteps                int
 	changed, ended, overhead bool
@@ -45,16 +46,20 @@ type game struct {
 
 func newGame(seed int64, show func(*game) string) *game {
 	g := &game{rng: rand.New(rand.NewSource(seed)), show: show, speed: 4}
-	g.Party = party()
-	for _, p := range g.Party {
+	g.setParty(party())
+	g.Mem[block] = 3
+	g.clearArt()
+	return g
+}
+
+func (g *game) setParty(group []*Actor) {
+	g.Party, g.Selected, g.Money = group, 0, [7]int{}
+	for _, p := range group {
 		for i, amount := range p.Money {
 			g.Money[i] += amount
 		}
 		p.Money = [7]int{}
 	}
-	g.Mem[block] = 3
-	g.clearArt()
-	return g
 }
 
 func (g *game) clearArt() { g.pic = 255; g.head = 255; g.sprite = 0 }
@@ -233,6 +238,14 @@ func (g *game) restore(file string) error {
 	if w.Selected < 0 || w.Selected >= len(w.Party) || len(w.Geo) != 1026 || w.Mem[base] != 1 {
 		return fmt.Errorf("invalid save")
 	}
+	for i, a := range w.Party {
+		if a.Levels == [8]int{} && a.Class < 8 {
+			a.Levels[a.Class] = a.Level
+			if i < len(g.Party) && g.Party[i].Name == a.Name {
+				a.Look = g.Party[i].Look
+			}
+		}
+	}
 	g.World = w
 	g.clearArt()
 	g.enemies = nil
@@ -242,14 +255,31 @@ func (g *game) restore(file string) error {
 	return nil
 }
 func (g *game) play() {
-	if g.choose("Begin", "Load") == 0 {
+	for {
+		switch g.choose("Begin", "Load", "Create Party") {
+		case 0:
+			if len(g.Party) != 6 {
+				g.text = "Slot B missing. Choose Create Party."
+				g.pause()
+				continue
+			}
+		case 1:
+			if err := g.restore("phlan.gob"); err != nil {
+				g.text = err.Error()
+				g.pause()
+				continue
+			}
+		case 2:
+			if !g.createParty() {
+				continue
+			}
+		}
+		if len(g.Geo) > 0 {
+			break
+		}
 		g.enter(0)
 		g.arrival()
-	} else if err := g.restore("phlan.gob"); err != nil {
-		g.text = err.Error()
-		g.pause()
-		g.enter(0)
-		g.arrival()
+		break
 	}
 	for !g.ended {
 		k := g.key("explore")
@@ -326,6 +356,13 @@ func (g *game) inspect() {
 		case 2:
 			g.browse("Items")
 		case 3:
+			if p.Look.Size != 0 {
+				g.sheet = &characterSheet{hero: p}
+				g.text = "Memorized: " + p.spellSummary()
+				g.pause()
+				g.sheet = nil
+				continue
+			}
 			g.text = fmt.Sprintf("%s    Level %d    THAC0 %d    Movement %d\nSTR %d/%02d   INT %d   WIS %d   DEX %d   CON %d   CHA %d\nMemorized: %s", p.Name, p.Level, p.THAC0, p.Move, p.Stats[0], p.Stats[6]%100, p.Stats[1], p.Stats[2], p.Stats[3], p.Stats[4], p.Stats[5], p.spellSummary())
 			g.pause()
 		case 4:

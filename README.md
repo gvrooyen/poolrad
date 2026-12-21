@@ -4,7 +4,7 @@ This playable port runs the original adventure scripts in a Go interpreter. It c
 
 ## Run from this directory
 
-Install Go 1.24 or newer, a C compiler, pkg-config and the SDL2 development files. Keep the `.dax` archives, `items`, and the six `chrdatb1` through `chrdatb6` `.sav` and `.itm` pairs here. The build embeds the supplied wilderness tile data from `wilderness.map`. Neither the build nor the game runs or needs `start.exe` or `game.ovr`.
+Install Go 1.24 or newer, a C compiler, pkg-config and the SDL2 development files. Keep the `.dax` archives and `items` here. The six `chrdatb1` through `chrdatb6` `.sav` and `.itm` pairs are only needed for the experienced party and tests. The build embeds the supplied wilderness tile data from `wilderness.map`. Neither the build nor the game runs or needs `start.exe` or `game.ovr`.
 
 Git excludes the game data. On a fresh checkout with this DOS edition, extract the wilderness map once from your own copy if `wilderness.map` is missing. This reads data without running the executable.
 
@@ -13,7 +13,7 @@ test -f wilderness.map || dd if=start.exe of=wilderness.map bs=1 skip=44434 coun
 go run .
 ```
 
-Begin starts a new adventure with the experienced party from slot B. It does not resume the DOS campaign. F5 replaces the Go save `phlan.gob` and F9 restores it during exploration. The game leaves the DOS saves untouched.
+Choose **Create Party** for new level-one characters, **Begin** for the experienced party from slot B or **Load** for a Go save. F5 replaces `phlan.gob` and F9 restores it during exploration. The game leaves the DOS saves untouched.
 
 Start a new adventure if your Go save predates the spellbook system. Those saves lack the character spell lists and slot limits.
 
@@ -24,6 +24,14 @@ Start a new adventure if your Go save predates the spellbook system. Those saves
 | A, L, S | Area map, look, search |
 | V, E | View party and equipment, encamp |
 | Esc | Quit without saving |
+
+## Create a party and train
+
+Press C on the title screen, then C for each adventurer. Select race, gender, class and alignment with the arrow keys and Enter. N rerolls abilities, HP and gold. Y accepts the roll. Enter a unique name of up to 15 characters. Choose a portrait and combat icon, using K to keep each. Modify lets you change abilities and HP with the arrow keys before starting. K keeps your edits and E cancels them.
+
+Use B to begin with one to six characters. They start with pooled gold and no equipment. Buy gear in New Phlan and prepare spells before visiting the Slums. Save after the introductory tour to keep the party. V then S shows the selected character's sheet.
+
+Experience includes monster rewards and treasure. Single-class characters with a primary ability above 15 earn a 10% bonus. Multiclass characters split each award between their classes. Visit the training school for the class you want to advance. Each session costs 1,000 GP from the party purse. As in DOS, asking to train can trim excess XP to just below the following level, even if you decline.
 
 ## Prepare and cast spells
 
@@ -67,6 +75,6 @@ Combat uses a 50×25 battlefield with a scrolling 7×7 view. `battlefield.go` co
 
 Each creature still occupies one square. Deployment on crowded maps, enemy decisions and attack timing approximate the DOS game. The 56 spell entries in `spells.go` include both cleric and mage variants. Casting time, area targeting, monster abilities and level drain are approximate. Hold Person targets one creature. Wands and potions are not yet usable in combat.
 
-Some script operations, status effects and progression rules are approximate or incomplete. Character creation, sound, full DOS save compatibility and the ending are missing. The later campaign has not been verified.
+Characters live in the Go party save rather than separate DOS character files. Some script operations, status effects and progression rules are approximate or incomplete. Sound, full DOS save compatibility and the ending are missing. The later campaign has not been verified.
 
 The [GoldBox Rerolled specifications](https://github.com/tgreaves/goldbox-rerolled/tree/906447a336379111704ae7f8e7c09f78ca21f58b/spec/A-games/engine) informed the format and rules implementation. See `THIRD_PARTY_LICENSE`. That licence does not cover the original game data, including the wilderness map.

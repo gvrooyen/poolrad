@@ -100,6 +100,12 @@ func (g *game) combat() {
 		return
 	}
 	if len(g.enemies) == 0 {
+		share := treasureXP(g.coins, g.stock) / max(1, len(g.Party))
+		for _, a := range g.Party {
+			if a.HP > 0 && !a.active(36) {
+				a.award(share)
+			}
+		}
 		g.collect()
 		g.text = fmt.Sprintf("Party treasure: %d gold, %d platinum, %d gems, %d jewels. %d items held.", g.Money[3], g.Money[4], g.Money[5], g.Money[6], len(g.Loot))
 		g.pause()
@@ -205,6 +211,7 @@ func (g *game) combat() {
 		g.Mem[0x6dc7] = 128
 		g.ended = true
 	} else {
+		g.coins, g.stock = b.coins, b.loot
 		g.collect()
 	}
 	g.text = b.Log

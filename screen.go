@@ -213,14 +213,14 @@ func (g *game) field(c canvas) {
 			c.blit(tiles[id], 16+48*x, 16+48*y, 48, 48)
 		}
 	}
-	for i, a := range b.Actors {
+	for _, a := range b.Actors {
 		if a.HP <= 0 || a.ran || a.X < left || a.Y < top || a.X >= left+cols || a.Y >= top+rows {
 			continue
 		}
 		x, y := 16+48*(a.X-left), 16+48*(a.Y-top)
 		col := aqua
 		var pic image.Image
-		if a.Enemy || i >= 6 {
+		if a.Look.Size == 0 {
 			if a.Enemy {
 				col = red
 			}
@@ -231,7 +231,7 @@ func (g *game) field(c canvas) {
 				pic = picture("cpic", g.disk(), a.Icon, 0)
 			}
 		} else {
-			pic = heroPose(i, b.pose.action == a)
+			pic = a.Look.pose(b.pose.action == a)
 		}
 		if a == focus && !b.Done {
 			c.blit(picture("comspr", 0, 25, 0), x, y, 48, 48)
@@ -250,7 +250,9 @@ func (g *game) field(c canvas) {
 func (g *game) render() *image.RGBA {
 	c := canvas{image.NewRGBA(image.Rect(0, 0, 640, 400))}
 	c.box(0, 0, 640, 400, night)
-	if len(g.Geo) == 0 && g.Mem[base] == 0 {
+	if g.sheet != nil {
+		g.drawSheet(c)
+	} else if len(g.Geo) == 0 && g.Mem[base] == 0 {
 		c.blit(picture("title", 0, 2, 0), 0, 0, 640, 368)
 		if g.text != "" {
 			c.label(16, 368, red, g.text)
@@ -376,6 +378,10 @@ func (g *game) roster(c canvas) {
 func (g *game) commands(c canvas) {
 	items := []string{"Area", "View", "Encamp", "Search", "Look", "Cast"}
 	switch g.mode {
+	case "pick":
+		items = []string{"Select", "Next", "Prev", "Exit"}
+	case "modify":
+		items = []string{"Next", "Prev", "Increase", "Decrease", "Keep", "Exit"}
 	case "choice":
 		items = g.options
 		if len(items) == 1 {

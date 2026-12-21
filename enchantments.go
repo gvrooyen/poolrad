@@ -123,6 +123,15 @@ func (a *Actor) rollModifier() int {
 
 func (a *Actor) toHit(t *Actor) int {
 	need := a.THAC0 - t.armorClass() - a.hitBonus - a.rollModifier()
+	if t.Kind == 1 && t.Size == 1 {
+		if a.Traits[26] && slices.Contains([]string{"ORC", "ORC LEADER", "GOBLIN", "GOBLIN LEADER", "HOBGOBLIN", "HOBGOBLIN CHIEF", "GAGOOL", "MACE"}, t.Name) ||
+			a.Traits[18] && slices.Contains([]string{"KOBOLD", "KOBOLD LEADER", "GOBLIN", "GOBLIN LEADER"}, t.Name) {
+			need--
+		}
+	}
+	if a.Kind == 1 && (t.Traits[47] && a.Size == 2 && slices.Contains([]string{"OGRE", "OGRE LEADER", "TROLL", "FIRE GIANT", "HILL GIANT", "FROST GIANT", "STONE GIANT", "CLOUD GIANT"}, a.Name) || t.Traits[48] && (a.Name == "BUGBEAR" || a.Name == "GNOLL")) {
+		need += 4
+	}
 	if a.active(1) {
 		need--
 	}
@@ -144,6 +153,13 @@ func (b *Battle) saves(a, t *Actor, category, bonus int) bool {
 		return true
 	}
 	bonus += t.SaveBonus + t.rollModifier()
+	if category == 0 && t.Traits[90] || (category == 2 || category == 4) && t.Traits[97] {
+		for _, threshold := range []int{4, 7, 11, 14, 18} {
+			if t.Stats[4] >= threshold {
+				bonus++
+			}
+		}
+	}
 	if t.active(19) {
 		bonus++
 	}
