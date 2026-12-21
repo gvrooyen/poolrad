@@ -33,6 +33,7 @@ func (b *Battle) step(a *Actor, p image.Point) bool {
 	a.X, a.Y = p.X, p.Y
 	b.Log = fmt.Sprintf("%s moves. Move left = %d", a.Name, b.Moves/2)
 	if b.show != nil {
+		playSound(10)
 		b.show("step")
 	}
 	for _, t := range b.Actors {

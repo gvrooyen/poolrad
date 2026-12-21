@@ -230,6 +230,14 @@ func (b *Battle) resolve(a, center *Actor, id int) {
 			a.reveal()
 			if s.Range > 0 {
 				projectile = 5
+				switch id {
+				case 47:
+					playSound(11)
+				case 51:
+					playSound(8)
+				default:
+					playSound(2)
+				}
 			}
 		}
 		b.animate(a, center, projectile)
@@ -343,6 +351,7 @@ func (b *Battle) spellDamage(a, t *Actor, id, damage int) {
 	}
 	b.hurt(a, t, damage)
 	if t.HP > 0 {
+		playSound(3)
 		b.effect(t, 9)
 	}
 }

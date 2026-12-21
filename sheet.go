@@ -17,14 +17,19 @@ func (g *game) drawSheet(c canvas) {
 		s.hero.drawStats(c)
 	case s.list != nil:
 		c.glyphs(48, 32, 2, white, s.title)
-		for i, name := range s.list {
-			y := 80 + i*19
+		start := max(0, s.selected/14*14)
+		for i := start; i < min(start+14, len(s.list)); i++ {
+			name := s.list[i]
+			y := 64 + (i-start)*16
 			col := aqua
 			if i == s.selected {
 				col = white
 				c.glyphs(32, y, 2, gold, ">")
 			}
-			c.glyphs(64, y, 2, col, fmt.Sprintf("%2d. %s", i+1, name))
+			if !s.plain {
+				name = fmt.Sprintf("%2d. %s", i+1, name)
+			}
+			c.glyphs(64, y, 2, col, name)
 		}
 	default:
 		c.glyphs(32, 32, 2, white, fmt.Sprintf("Adventurers               %d of 6", len(s.group)))

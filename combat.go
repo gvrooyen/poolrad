@@ -26,6 +26,7 @@ type Actor struct {
 	Poisoned                          bool
 	Drained, LostHP                   int
 	Items                             []Item
+	DOSRecord, DOSExtras              []byte
 	Money, Stats                      [7]int
 	Saves                             [5]int
 	Skills                            [8]int
@@ -97,10 +98,9 @@ func party() []*Actor {
 	var p []*Actor
 	for i := 1; i <= 6; i++ {
 		d, _ := os.ReadFile(fmt.Sprintf("chrdatb%d.sav", i))
-		if a := decodeActor(d); a != nil {
-			a.Look = savedLook(d)
-			inventory, _ := os.ReadFile(fmt.Sprintf("chrdatb%d.itm", i))
-			a.Items = items(inventory)
+		inventory, _ := os.ReadFile(fmt.Sprintf("chrdatb%d.itm", i))
+		effects, _ := os.ReadFile(fmt.Sprintf("chrdatb%d.spc", i))
+		if a, err := dosActor(d, inventory, effects); err == nil {
 			p = append(p, a)
 		}
 	}
@@ -335,9 +335,11 @@ func (b *Battle) strike(a, t *Actor) bool {
 
 func (b *Battle) hurt(a, t *Actor, damage int) {
 	if damage == 0 {
+		playSound(9)
 		b.Log = a.Name + " misses " + t.Name
 		return
 	}
+	playSound(7)
 	t.Sleeping = 0
 	t.removeMagic(21)
 	over := damage - t.HP

@@ -15,6 +15,11 @@
 
 # Go saves, builds and recordings
 /*.gob
+/dos-export-*/
+/[Ss][Aa][Vv][Gg][Aa][Mm]*.[Dd][Aa][Tt]
+/[Cc][Hh][Rr][Dd][Aa][Tt]??.[Ss][Aa][Vv]
+/[Cc][Hh][Rr][Dd][Aa][Tt]??.[Ii][Tt][Mm]
+/[Cc][Hh][Rr][Dd][Aa][Tt]??.[Ss][Pp][Cc]
 /pool
 /*.test
 /*.mp4

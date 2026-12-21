@@ -33,6 +33,8 @@ type game struct {
 	show                     func(*game) string
 	text, mode, input        string
 	options                  []string
+	focus, picFrame          int
+	squarePixels             bool
 	stock                    []Item
 	coins                    [7]int
 	pic, head, sprite        int
@@ -63,7 +65,7 @@ func (g *game) setParty(group []*Actor) {
 	}
 }
 
-func (g *game) clearArt() { g.pic = 255; g.head = 255; g.sprite = 0 }
+func (g *game) clearArt() { g.pic = 255; g.head = 255; g.sprite = 0; g.picFrame = 0 }
 func (g *game) position() (int, int, int) {
 	if g.outside() {
 		return int(g.Mem[0x49c3]), int(g.Mem[0x49c4]), int(g.Mem[direction]) & 3
@@ -158,6 +160,7 @@ func (g *game) advance(force bool) {
 	}
 	g.Mem[posX] = uint16(nx & 15)
 	g.Mem[posY] = uint16(ny & 15)
+	playSound(10)
 	if g.Mem[0x6dca]&1 != 0 {
 		g.advanceTime(10)
 	} else {
@@ -186,14 +189,23 @@ func (g *game) move() {
 func (g *game) key(mode string) string { g.mode = mode; return g.show(g) }
 func (g *game) choose(options ...string) int {
 	g.options = options
-	defer func() { g.options = nil }()
+	defer func() { g.options = nil; g.focus = 0 }()
 	for {
 		key := g.key("choice")
-		if key == "enter" {
-			return 0
+		switch key {
+		case "enter", " ":
+			return g.focus
+		case "left", "up":
+			g.focus = (g.focus + len(options) - 1) % len(options)
+			continue
+		case "right", "down":
+			g.focus = (g.focus + 1) % len(options)
+			continue
+		case "backspace":
+			key = "exit"
 		}
 		for i, o := range options {
-			if fmt.Sprint(i+1) == key || len(key) == 1 && strings.HasPrefix(strings.ToLower(o), key) {
+			if fmt.Sprint(i+1) == key || key == "exit" && o == "Exit" || len(key) == 1 && strings.HasPrefix(strings.ToLower(o), key) {
 				return i
 			}
 		}
@@ -233,7 +245,8 @@ func (g *game) restore(file string) error {
 	if err = gob.NewDecoder(f).Decode(&w); err != nil {
 		return err
 	}
-	if w.Selected < 0 || w.Selected >= len(w.Party) || len(w.Geo) != 1026 || w.Mem[base] != 1 {
+	outside := w.Area >= 25 && w.Area <= 27 && w.Mem[0x49e6] == 0
+	if w.Selected < 0 || w.Selected >= len(w.Party) || !outside && len(w.Geo) != 1026 || w.Mem[base] != 1 {
 		return fmt.Errorf("invalid save")
 	}
 	for i, a := range w.Party {
@@ -244,17 +257,23 @@ func (g *game) restore(file string) error {
 			}
 		}
 	}
+	g.resume(w)
+	return nil
+}
+func (g *game) resume(w World) {
 	g.World = w
+	g.changed = false
+	g.restSteps = 0
+	g.text = ""
 	g.clearArt()
 	g.enemies = nil
 	g.stock = nil
 	g.coins = [7]int{}
 	g.overhead = false
-	return nil
 }
 func (g *game) play() {
 	for {
-		switch g.choose("Begin", "Load", "Create Party") {
+		switch g.choose("Begin", "Load", "Create Party", "Slots", "DOS") {
 		case 0:
 			if len(g.Party) != 6 {
 				g.text = "Slot B missing. Choose Create Party."
@@ -271,8 +290,16 @@ func (g *game) play() {
 			if !g.createParty() {
 				continue
 			}
+		case 3:
+			if !g.slotMenu("Load") {
+				continue
+			}
+		case 4:
+			if !g.slotMenu("Import") {
+				continue
+			}
 		}
-		if len(g.Geo) > 0 {
+		if g.Mem[base] != 0 {
 			break
 		}
 		g.enter(0)
@@ -329,15 +356,22 @@ func (g *game) play() {
 		case "e":
 			g.camp()
 			g.arrival()
+		case "f2":
+			g.slotMenu("Save")
+		case "f3":
+			g.slotMenu("Load")
+		case "f4":
+			g.slotMenu("Export")
 		case "f5":
 			g.text = "Game saved."
 			if e := g.save("phlan.gob"); e != nil {
 				g.text = e.Error()
 			}
 		case "f9":
-			g.text = "Game restored."
 			if e := g.restore("phlan.gob"); e != nil {
 				g.text = e.Error()
+			} else {
+				g.text = "Game restored."
 			}
 		}
 	}

@@ -32,6 +32,25 @@ func imageBlock(data []byte) (w, h int, pixels, rest []byte) {
 	return w, h, data[17 : 17+n], data[17+n:]
 }
 
+// Only advance visible PIC records. SPRIT frames encode distance, not time.
+func (g *game) pictureTimer() (frames, milliseconds int) {
+	if g.pic == 255 || g.head != 255 || g.sheet != nil || g.fight != nil || g.sprite != 0 && g.read(0x6dc1) != 0 {
+		return 0, -1
+	}
+	d := record("pic", g.disk(), g.pic)
+	if len(d) < 5 || d[0] < 2 {
+		return 0, -1
+	}
+	frames, d = int(d[0]), d[1:]
+	for i := 0; len(d) >= 4; i++ {
+		if i == g.picFrame {
+			return frames, max(1, int(binary.LittleEndian.Uint32(d))) * 100
+		}
+		_, _, _, d = imageBlock(d[4:])
+	}
+	return 0, -1
+}
+
 // picture returns a zero-based PIC frame or static record sub-image.
 func picture(kind string, block, id, frame int) image.Image {
 	data := record(kind, block, id)

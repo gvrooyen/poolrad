@@ -55,15 +55,35 @@ func (g *game) browse(action string) {
 	} else if action == "Take" {
 		list = &g.Loot
 	}
-	defer func() { g.text = "" }()
+	s := &characterSheet{plain: true}
+	g.sheet = s
+	defer func() { g.text = ""; g.sheet = nil }()
 	i := 0
 	for len(*list) > 0 {
 		i = (i + len(*list)) % len(*list)
-		it := (*list)[i]
-		price := it.Price()
-		if action == "Sell" {
-			price /= 2
+		s.selected = i
+		s.title = fmt.Sprintf("%-15s %-7s %2d of %2d", p.Name, action, i+1, len(*list))
+		s.list = s.list[:0]
+		price := 0
+		for j, item := range *list {
+			mark := " "
+			if item[52] != 0 {
+				mark = "*"
+			}
+			row := fmt.Sprintf("%s %.32s", mark, item.Name())
+			if action == "Buy" || action == "Sell" {
+				cost := item.Price()
+				if action == "Sell" {
+					cost /= 2
+				}
+				if j == i {
+					price = cost
+				}
+				row = fmt.Sprintf("%s %-24.24s %5d GP", mark, item.Name(), cost)
+			}
+			s.list = append(s.list, row)
 		}
+		it := (*list)[i]
 		verb := action
 		if action == "Items" {
 			verb = "Ready"
@@ -71,7 +91,7 @@ func (g *game) browse(action string) {
 				verb = "Unready"
 			}
 		}
-		g.text = fmt.Sprintf("%s    %d / %d    %s\n%s    %d GP    Party funds: %d GP", p.Name, i+1, len(*list), action, it.Name(), price, g.goldValue())
+		g.text = fmt.Sprintf("%s\n* Readied    Party funds: %d GP", it.Name(), g.goldValue())
 		switch g.choose(verb, "Next", "Prev", "Exit") {
 		case 1:
 			i++
@@ -123,8 +143,13 @@ func (g *game) browse(action string) {
 func (g *game) temple() {
 	for {
 		p := g.Party[g.Selected]
-		g.text = fmt.Sprintf("%s   %d/%d HP    Party funds: %d GP\nLight 100 GP   Serious 350 GP   Critical 600 GP   Raise dead 5500 GP", p.Name, p.HP, p.MaxHP, g.goldValue())
+		g.sheet = &characterSheet{title: "Temple services", plain: true, selected: -1, list: []string{
+			"Cure Light Wounds        100 GP", "Cure Serious Wounds      350 GP",
+			"Cure Critical Wounds     600 GP", "Raise Dead              5500 GP",
+		}}
+		g.text = fmt.Sprintf("%s   %d/%d HP\nParty funds: %d GP", p.Name, p.HP, p.MaxHP, g.goldValue())
 		choice := g.choose("Light", "Serious", "Critical", "Raise", "Next", "Exit")
+		g.sheet = nil
 		if choice == 5 {
 			g.text = ""
 			return

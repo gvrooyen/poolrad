@@ -403,6 +403,8 @@ func (g *game) run(vector int) {
 			g.text = ""
 		case 0x2d:
 			switch a.addr {
+			case 0xba03:
+				playSound(11)
 			case 0xc01e:
 				g.advance(true)
 			case 0x2c90:

@@ -129,5 +129,6 @@ func (b *Battle) applyMagic(a, t *Actor, id, level int) {
 		return
 	}
 	t.Effects[id] = e
+	playSound(4)
 	b.effect(t, 9)
 }

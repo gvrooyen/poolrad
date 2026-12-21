@@ -353,11 +353,14 @@ func (g *game) prepare(scribe bool) {
 }
 
 func (g *game) campMenu() bool {
+	g.clearArt()
+	g.pic = 29
+	defer g.clearArt()
 	healing := 0
 	magic := false
 	for {
 		p := g.Party[g.Selected]
-		options := []string{"Exit", "Next", "View", "Magic", "Rest"}
+		options := []string{"Exit", "Next", "View", "Magic", "Rest", "Save"}
 		if magic {
 			options = []string{"Exit", "Next", "Cast", "Memorize", "Scribe", "Display", "Rest"}
 		}
@@ -368,6 +371,8 @@ func (g *game) campMenu() bool {
 		cmd := options[g.choose(options...)]
 		g.text = ""
 		switch cmd {
+		case "Save":
+			g.slotMenu("Save")
 		case "Exit":
 			if !magic {
 				return false

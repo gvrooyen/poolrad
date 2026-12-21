@@ -127,7 +127,7 @@ func (g *game) scenery() image.Image {
 				return scene
 			}
 		}
-		if p := picture("pic", disk, g.pic, 0); p != nil {
+		if p := picture("pic", disk, g.pic, g.picFrame); p != nil {
 			c.blit(p, 0, 0, 88, 88)
 			return scene
 		}
@@ -313,9 +313,11 @@ func (g *game) render() *image.RGBA {
 			}
 			c.glyphs(272, 32, 2, white, "Name            AC  HP")
 			x, y, d := g.position()
-			detail := fmt.Sprintf("%d,%d %c", x, y, "NESW"[d])
-			if g.Mem[0x6dca]&1 != 0 {
-				detail += " Searching"
+			detail := fmt.Sprintf("%d,%d %c %02d:%02d", x, y, "NESW"[d], g.Mem[0x49c9], g.Mem[0x49c8]*10+g.Mem[0x49c7])
+			if g.pic == 29 {
+				detail += " Camping"
+			} else if g.Mem[0x6dca]&1 != 0 {
+				detail += " Search"
 			}
 			c.glyphs(272, 240, 2, green, detail)
 		}
@@ -348,6 +350,9 @@ func (g *game) render() *image.RGBA {
 				p[0], p[1], p[2] = 85-p[0], 85-p[0], 85-p[0]
 			}
 		}
+	}
+	if g.squarePixels {
+		return c.RGBA
 	}
 	out := canvas{image.NewRGBA(image.Rect(0, 0, 640, 480))}
 	out.blit(c.RGBA, 0, 0, 640, 480)
@@ -384,6 +389,8 @@ func (g *game) commands(c canvas) {
 	switch g.mode {
 	case "ending":
 		return
+	case "slots":
+		items = []string{"Select", "A-J", "X to exit"}
 	case "pick":
 		items = []string{"Select", "Next", "Prev", "Exit"}
 	case "modify":
@@ -445,7 +452,7 @@ func (g *game) commands(c canvas) {
 			x, y = 0, y+8*scale
 		}
 		n := 1
-		if i == 0 && (g.mode == "choice" || g.mode == "turn") {
+		if i == g.focus && (g.mode == "choice" || g.mode == "turn") {
 			n = len(s)
 		}
 		c.glyphs(x, y, scale, white, s[:n])

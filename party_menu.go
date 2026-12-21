@@ -12,6 +12,7 @@ type characterSheet struct {
 	selected int
 	list     []string
 	title    string
+	plain    bool
 }
 
 // Work on a separate roster until Begin. Leaving the editor must not

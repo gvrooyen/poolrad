@@ -62,6 +62,11 @@ func (b *Battle) animate(a, t *Actor, projectile int) {
 	b.pose = combatPose{action: a}
 	b.show("swing")
 	if projectile >= 0 {
+		if projectile == 0 {
+			playSound(6)
+		} else if projectile != 5 {
+			playSound(12)
+		}
 		n := 3 * max(absInt(dx), absInt(dy))
 		for i := 1; i <= n; i++ {
 			b.pose.point = image.Pt((3*(a.X*n+i*dx)+n/2)/n, (3*(a.Y*n+i*dy)+n/2)/n)
@@ -77,6 +82,9 @@ func (b *Battle) effect(t *Actor, id int) {
 		return
 	}
 	b.pose.point = image.Pt(t.X*3, t.Y*3)
+	if id == 11 {
+		playSound(5)
+	}
 	for frame := range 4 {
 		b.pose.sprite = combatSprite(id, frame, 0)
 		if id == 11 {

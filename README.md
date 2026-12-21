@@ -13,17 +13,29 @@ test -f wilderness.map || dd if=start.exe of=wilderness.map bs=1 skip=44434 coun
 go run .
 ```
 
-Choose **Create Party** for new level-one characters, **Begin** for the experienced party from slot B or **Load** for a Go save. F5 replaces `phlan.gob` and F9 restores it during exploration. The game leaves the DOS saves untouched.
+Choose **Create Party** for new level-one characters, **Begin** for the experienced party from slot B, **Load** for the quicksave or **Slots** for a named Go save. The game leaves DOS saves untouched.
+
+The default display stretches the original 320×200 proportions to 4:3. Run `go run . -square-pixels` to turn off that correction. The game synthesizes PC speaker effects and runs silently when SDL cannot open an audio device. This DOS release has no music.
 
 Start a new adventure if your Go save predates the spellbook system. Those saves lack the character spell lists and slot limits.
 
 | Keys | Action |
 | --- | --- |
 | Up, Left, Right, Down | Walk forward, turn left, turn right, turn around |
-| Enter, letters or numbers | Continue or select a menu option |
+| Arrows, Enter, letters or numbers | Highlight and select a menu option |
 | A, L, S | Area map, look, search |
 | V, E | View party and equipment, encamp |
+| F2, F3 | Save or load Go slots A–J during exploration |
+| F4 | Export a new DOS save during exploration |
+| F5, F9 | Replace or restore the quicksave `phlan.gob` |
+| Ctrl-S | Toggle sound |
 | Esc | Quit without saving |
+
+## Transfer a saved game
+
+Choose **DOS** at the title screen. A full slot needs `SAVGAMH.DAT` and matching `CHRDATH1.SAV`, `.ITM` and `.SPC` files for each party member (example: H). Without the world file, the imported party starts a new campaign. Use the slot letter or arrows and Enter. X or Backspace cancels.
+
+F4 creates a separate `dos-export-*` directory. Copy its contents into a **spare copy** of the DOS installation using an empty slot. Go pools money and exports it starting with the first character. Claim loot before transferring. Keep a Go save as well: some active effects, NPCs and calculated stats may differ in DOS. A New Phlan save went from Go to DOS and back with the correct party, position, time and facing. Other areas have not been checked in DOS.
 
 ## Create a party and train
 
@@ -77,6 +89,6 @@ Each creature still occupies one square. Deployment on crowded maps, enemy decis
 
 `go test -run 'SokalCommission|TowerCampaign' -v` replays two routes through the keyboard loop. The original slot B party frees Sokal Keep and collects its reward. A separate test starts with six level-eight fighters equipped like the slot B leader. They walk from the opening tour through Stojanow Gate, fight the guards and Tyranthraxus, watch the ending from `final5.dax` and return to the clerk. Enter skips the current animation. Neither replay sets quest flags or skips battles by changing their outcome.
 
-These routes do not verify every side quest or the full progression from a level-one party. Characters live in the Go party save rather than separate DOS character files. Some script operations, including random treasure, individual money handling and status effects, are approximate or incomplete. Sound and full DOS save compatibility are missing.
+These routes do not verify every side quest or the full progression from a level-one party. Random treasure, individual money handling, sound timing and status effects are approximate or incomplete. Some menus and long text use layouts that differ from DOS.
 
 The [GoldBox Rerolled specifications](https://github.com/tgreaves/goldbox-rerolled/tree/906447a336379111704ae7f8e7c09f78ca21f58b/spec/A-games/engine) informed the format and rules implementation. See `THIRD_PARTY_LICENSE`. That licence does not cover the original game data, including the wilderness map.
