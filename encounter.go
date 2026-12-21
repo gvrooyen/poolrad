@@ -2,18 +2,20 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
 func (g *game) setup(sprite, limit, pic int) {
 	g.clearArt()
 	g.pic = pic
+	g.head = int(g.Mem[0x6de1])
 	g.sprite = sprite
 	g.write(0x6dc0, limit)
 	x, y, d := g.position()
 	distance := 0
 	for distance < min(2, limit) {
-		if w, _ := g.wall(x, y, d); w != 0 {
+		if w, _ := g.wall(x, y, d); !g.outside() && w != 0 {
 			break
 		}
 		distance++
@@ -37,11 +39,11 @@ func (g *game) encounter(a [14]operand) {
 			}
 		}
 		opt := "Advance"
-		if d == 0 {
+		if d == 0 || g.outside() {
 			opt = "Parlay"
 		}
 		i := g.choose("Combat", "Wait", "Flee", opt)
-		if i == 3 && d == 0 {
+		if i == 3 && opt == "Parlay" {
 			i++
 		}
 		g.text = ""
@@ -61,7 +63,7 @@ func (g *game) encounter(a [14]operand) {
 		case r != 0 && i != 0:
 			if d == 0 && (r == 4 || i == 4) {
 				result = 3
-			} else if d > 0 && (i == 3 || r >= 3) {
+			} else if d > 0 && (i >= 3 || r >= 3) {
 				g.Mem[0x6dc1]--
 				continue
 			} else {
@@ -75,17 +77,18 @@ func (g *game) encounter(a [14]operand) {
 	}
 }
 func (g *game) duel(rolf bool) {
-	party := g.Party
-	p := party[g.Selected]
+	party, selected := g.Party, g.Selected
+	p := party[selected]
 	if rolf {
 		opponent := *p
 		opponent.Items = append([]Item(nil), p.Items...)
 		opponent.Name = "ROLF"
+		opponent.Morale = 178
 		g.enemies = append(g.enemies, &opponent)
 	}
-	g.Party = []*Actor{p}
+	g.Party, g.Selected = []*Actor{p}, 0
 	g.combat()
-	g.Party = party
+	g.Party, g.Selected = party, selected
 }
 func (g *game) combat() {
 	defer func() { g.stock = nil; g.coins = [7]int{} }()
@@ -111,6 +114,19 @@ func (g *game) combat() {
 		g.pause()
 		return
 	}
+	// A party member can side with Tyranthraxus in the pre-battle vote.
+	if !slices.ContainsFunc(g.Party, func(p *Actor) bool { return !p.Enemy }) {
+		g.ended = true
+		g.text = "The entire party has joined the enemy."
+		return
+	}
+	g.Party = slices.DeleteFunc(g.Party, func(p *Actor) bool {
+		if p.Enemy {
+			g.enemies = append(g.enemies, p)
+		}
+		return p.Enemy
+	})
+	g.Selected = min(g.Selected, len(g.Party)-1)
 	b := g.battle()
 	g.fight = b
 	g.text = ""
@@ -122,9 +138,10 @@ func (g *game) combat() {
 	}
 	for !b.Done {
 		a := b.Actors[b.Turn]
-		if auto[b.Turn] || a.Enemy || b.Turn >= len(g.Party) || a.active(36) {
+		computer := a.Enemy || a.Controlled || b.Turn >= len(g.Party) || a.active(36)
+		if auto[b.Turn] || computer {
 			b.show("auto")
-			if auto[b.Turn] || a.Enemy || b.Turn >= len(g.Party) || a.active(36) {
+			if auto[b.Turn] || computer {
 				b.Act("quick")
 			}
 			continue

@@ -35,7 +35,7 @@ func imageBlock(data []byte) (w, h int, pixels, rest []byte) {
 // picture returns a zero-based PIC frame or static record sub-image.
 func picture(kind string, block, id, frame int) image.Image {
 	data := record(kind, block, id)
-	animated := kind == "pic" || kind == "sprit"
+	animated := kind == "pic" || kind == "sprit" || kind == "final" && (id == 2 || id == 7 || id == 8)
 	if frame < 0 || len(data) == 0 {
 		return nil
 	}

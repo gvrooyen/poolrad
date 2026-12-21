@@ -105,8 +105,8 @@ func (b *Battle) breakRanks(a *Actor) bool {
 		return false
 	}
 	if !a.turned {
-		m := (a.morale & 127) * 2
-		if a.morale < 128 || m > 0 && m <= 102 && m >= 100-100*a.HP/max(1, a.MaxHP) || b.strength > 0 && b.strength >= 100-b.morale {
+		m := (a.Morale & 127) * 2
+		if a.Morale < 128 || m > 0 && m <= 102 && m >= 100-100*a.HP/max(1, a.MaxHP) || b.strength > 0 && b.strength >= 100-b.morale {
 			return false
 		}
 		if fast, _ := b.opposition(a); fast > a.Move {

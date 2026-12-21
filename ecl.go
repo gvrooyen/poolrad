@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -34,6 +35,16 @@ func (g *game) read(a int) int {
 		return p.Saves[1]
 	case 0x6bd8:
 		return p.Alignment
+	case 0x6bb8:
+		return p.Morale
+	case 0x6c0c:
+		if p.Enemy {
+			return 129
+		}
+		if p.Controlled {
+			return 128
+		}
+		return 0
 	case 0x6ba5, 0x6ba6, 0x6ba7, 0x6ba8, 0x6ba9, 0x6baa, 0x6bab, 0x6bac:
 		return p.Skills[a-0x6ba5]
 	case 0x6c1b:
@@ -60,10 +71,21 @@ func (g *game) write(a, v int) {
 		}
 	case 0x6bbb, 0x6bbd, 0x6bbf, 0x6bc1, 0x6bc3:
 		g.Money[(a-0x6bbb)/2] = v & 65535
+	case 0x6bb8:
+		if v > 178 {
+			v -= 50
+		}
+		g.Party[g.Selected].Morale = v
+	case 0x6c0c:
+		p := g.Party[g.Selected]
+		p.Enemy, p.Controlled = v == 129, v >= 128
 	case 0x6c00:
 		if v >= 128 {
 			g.Party[g.Selected].HP = 0
 		}
+	}
+	if a >= 0x6b20 && a <= 0x6b34 {
+		g.Party[g.Selected].Spells[a-0x6b20] = byte(v)
 	}
 	if a >= base && a < 0xb700 {
 		v &= 255
@@ -155,8 +177,9 @@ func (s *script) operand(i int) operand {
 func (g *game) run(vector int) {
 	pc := base + vector*4 + 2
 	s := script{game: g, pc: int(g.Mem[pc] | g.Mem[pc+1]<<8)}
-	selected := g.Selected
-	defer func() { g.Selected = selected }()
+	selected := g.Party[g.Selected]
+	defer func() { g.Selected = max(0, slices.Index(g.Party, selected)) }()
+	var clearName, clearStatus, solo bool
 	skip := false
 	for steps := 0; !g.ended; steps++ {
 		if steps > 100000 || s.pc < base || s.pc >= 0xb700 {
@@ -214,6 +237,10 @@ func (g *game) run(vector int) {
 		case 8:
 			g.write(b.addr, g.rng.Intn(min(255, (x&255)+1)))
 		case 9:
+			if x == 0 && a.kind < 128 {
+				clearName = clearName || b.addr == 0x6b00
+				clearStatus = clearStatus || b.addr == 0x6c00
+			}
 			if a.kind >= 128 {
 				g.storeString(b.addr, a.s)
 			} else {
@@ -222,6 +249,11 @@ func (g *game) run(vector int) {
 		case 10:
 			if x&127 < len(g.Party) {
 				g.Selected = x & 127
+				if x&128 != 0 && clearName && clearStatus && len(g.Party) > 1 {
+					g.Party = slices.Delete(g.Party, g.Selected, g.Selected+1)
+					g.Selected = min(g.Selected, len(g.Party)-1)
+					clearName, clearStatus = false, false
+				}
 			}
 		case 11:
 			for i := 0; i < max(1, y) && len(g.enemies) < 63; i++ {
@@ -286,24 +318,39 @@ func (g *game) run(vector int) {
 		case 0x1d:
 			power := 0
 			for _, p := range g.Party {
-				power += (p.HP + 5*max(-p.AC, 0) + 5*max(21-p.THAC0, 0)) / 10
+				power += (p.HP + 5*max(-p.AC, 0) + 5*max(21-p.THAC0, 0) + 8*p.Mage + 4*p.Cleric) / 10
 			}
 			g.write(a.addr, power&255)
 		case 0x1e:
-			lo, hi, sum := 255, 0, 0
-			for i := range g.Party {
-				g.Selected = i
-				v := g.read(a.addr)
+			lo, hi, sum, found := 255, 0, 0, 0
+			for _, p := range g.Party {
+				v := 0
+				switch {
+				case a.kind == 0 && x == 0:
+					// Effect 19 is Find Traps, spell 22 (not Shield).
+					if y == 19 && p.active(22) || y < len(p.Traits) && p.Traits[y] {
+						found = 1
+					}
+				case a.addr == 0x6ba7:
+					v = p.Skills[2]
+				case a.addr == 0x6c1b:
+					v = p.Move
+				default:
+					continue
+				}
 				lo = min(lo, v)
 				hi = max(hi, v)
 				sum += v
 			}
-			g.Selected = selected
 			g.write(c.addr, lo)
 			g.write(args[3].addr, hi)
 			g.write(args[4].addr, sum/len(g.Party))
-			g.write(args[5].addr, 0)
+			g.write(args[5].addr, found)
 		case 0x20:
+			if x == 255 { // Unlinked edge exits in GEO 31.
+				g.write(0x6dc9, 255)
+				return
+			}
 			g.enter(x)
 			return
 		case 0x21:
@@ -329,7 +376,12 @@ func (g *game) run(vector int) {
 				g.write(0x6dcb, 2)
 			}
 		case 0x24:
-			g.combat()
+			if solo {
+				g.duel(g.Mem[0x6de6] != 0)
+				solo = false
+			} else {
+				g.combat()
+			}
 		case 0x27:
 			for i := range g.coins {
 				g.coins[i] = args[i].v
@@ -340,9 +392,7 @@ func (g *game) run(vector int) {
 				}
 			}
 		case 0x28:
-			for i := range g.Money {
-				g.Money[i] = g.Money[i] * max(0, 100-y) / 100
-			}
+			g.rob(x != 0, y)
 		case 0x29:
 			g.encounter(args)
 		case 0x2a:
@@ -358,7 +408,9 @@ func (g *game) run(vector int) {
 			case 0x2c90:
 				g.clearArt()
 			case 0x8000, 0x8001:
-				g.duel(a.addr == 0x8000)
+				// The script can load opponents between CALL and COMBAT.
+				solo = true
+				g.Mem[0x6de6] = uint16(0x8001 - a.addr)
 			}
 		case 0x2e:
 			g.damage(x, y, z, args[3].v, args[4].v)
@@ -387,13 +439,16 @@ func (g *game) run(vector int) {
 			}
 		case 0x33:
 			g.say("\n")
-		case 0x34, 0x3a:
+		case 0x34: // The shipped DELAY passes zero game minutes.
+		case 0x3a:
 			g.key("delay")
 		case 0x35:
 			g.write(b.addr+z, x)
 		case 0x36:
 			if p := monster(g.disk(), x); p != nil && len(g.Party) < 8 {
-				p.Enemy = false
+				p.Enemy = x == 24
+				p.Morale = 128 | (y >> 1)
+				g.Selected = len(g.Party)
 				g.Party = append(g.Party, p)
 			}
 		case 0x37:
@@ -409,12 +464,10 @@ func (g *game) run(vector int) {
 			case 0:
 				g.training()
 			case 8:
-				g.ended = true
+				g.finale()
 			case 9:
 				g.camp()
-				if g.changed {
-					return
-				}
+				return
 			}
 		case 0x39:
 			g.text = a.s
@@ -424,9 +477,7 @@ func (g *game) run(vector int) {
 			}
 			g.Selected = g.choose(names...)
 			g.text = ""
-		case 0x3b:
-			g.write(b.addr, 0)
-			g.write(c.addr, 0)
+		case 0x3b: // DOS truncates both destinations to unmapped addresses.
 		case 0x3c:
 			for j := 0; j < 40; j++ {
 				v := g.read(a.addr + j)

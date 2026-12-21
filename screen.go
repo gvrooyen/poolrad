@@ -305,8 +305,12 @@ func (g *game) render() *image.RGBA {
 			}
 			text = ""
 		} else {
-			c.frame(2, 2, 14, 14)
-			c.blit(g.scenery(), 48, 48, 176, 176)
+			if g.ending != nil {
+				c.blit(g.ending.image, 16, 16, 240, 240)
+			} else {
+				c.frame(2, 2, 14, 14)
+				c.blit(g.scenery(), 48, 48, 176, 176)
+			}
 			c.glyphs(272, 32, 2, white, "Name            AC  HP")
 			x, y, d := g.position()
 			detail := fmt.Sprintf("%d,%d %c", x, y, "NESW"[d])
@@ -378,6 +382,8 @@ func (g *game) roster(c canvas) {
 func (g *game) commands(c canvas) {
 	items := []string{"Area", "View", "Encamp", "Search", "Look", "Cast"}
 	switch g.mode {
+	case "ending":
+		return
 	case "pick":
 		items = []string{"Select", "Next", "Prev", "Exit"}
 	case "modify":

@@ -33,7 +33,9 @@ type Actor struct {
 	ImmuneSleep                       bool
 	Enemy, Guarding                   bool
 	Sleeping, initiative              int
-	facing, morale, bleeding          int
+	facing, bleeding                  int
+	Morale                            int
+	Controlled                        bool
 	Dead                              bool
 	ran, delayed, turned              bool
 	Cleric, Undead                    int
@@ -55,7 +57,7 @@ func decodeActor(d []byte) *Actor {
 		AC: 60 - int(d[0x111]), THAC0: 60 - int(d[0x110]), Dex: int(d[0x13]), Level: int(d[0x73]),
 		XP: int(binary.LittleEndian.Uint32(d[0xac:])), Icon: int(d[0xbf]), Move: int(d[0x11c]),
 		ImmuneSleep: d[0x76] != 0 || d[0x2e] == 2,
-		morale:      int(d[0x84]), Cleric: int(d[0x96]), Undead: int(d[0x76]),
+		Morale:      int(d[0x84]), Cleric: int(d[0x96]), Undead: int(d[0x76]),
 		Reward: int(binary.LittleEndian.Uint16(d[0xb8:])) + int(d[0xb1])*int(d[0xba])}
 	for i := range a.Dice {
 		a.Attacks[i] = int(d[0xa1+i]) // half-attacks per round

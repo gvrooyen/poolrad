@@ -1,6 +1,6 @@
 # Pool of Radiance in Go
 
-This playable port runs the original adventure scripts in a Go interpreter. It covers the opening adventure in Phlan. It does not yet reproduce the entire DOS game.
+This playable port runs the original adventure scripts in a Go interpreter. You can travel from Phlan to the final battle, return for the council's reward and continue adventuring.
 
 ## Run from this directory
 
@@ -75,6 +75,8 @@ Combat uses a 50×25 battlefield with a scrolling 7×7 view. `battlefield.go` co
 
 Each creature still occupies one square. Deployment on crowded maps, enemy decisions and attack timing approximate the DOS game. The 56 spell entries in `spells.go` include both cleric and mage variants. Casting time, area targeting, monster abilities and level drain are approximate. Hold Person targets one creature. Wands and potions are not yet usable in combat.
 
-Characters live in the Go party save rather than separate DOS character files. Some script operations, status effects and progression rules are approximate or incomplete. Sound, full DOS save compatibility and the ending are missing. The later campaign has not been verified.
+`go test -run 'SokalCommission|TowerCampaign' -v` replays two routes through the keyboard loop. The original slot B party frees Sokal Keep and collects its reward. A separate test starts with six level-eight fighters equipped like the slot B leader. They walk from the opening tour through Stojanow Gate, fight the guards and Tyranthraxus, watch the ending from `final5.dax` and return to the clerk. Enter skips the current animation. Neither replay sets quest flags or skips battles by changing their outcome.
+
+These routes do not verify every side quest or the full progression from a level-one party. Characters live in the Go party save rather than separate DOS character files. Some script operations, including random treasure, individual money handling and status effects, are approximate or incomplete. Sound and full DOS save compatibility are missing.
 
 The [GoldBox Rerolled specifications](https://github.com/tgreaves/goldbox-rerolled/tree/906447a336379111704ae7f8e7c09f78ca21f58b/spec/A-games/engine) informed the format and rules implementation. See `THIRD_PARTY_LICENSE`. That licence does not cover the original game data, including the wilderness map.

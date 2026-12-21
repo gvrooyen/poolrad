@@ -59,6 +59,8 @@ func interactive(g *game) string {
 		wait = g.speed * 225
 	case "delay":
 		wait = 200
+	case "ending":
+		wait = g.ending.delay
 	}
 	for {
 		key := C.event(C.int(wait))

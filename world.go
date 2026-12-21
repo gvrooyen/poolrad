@@ -38,6 +38,7 @@ type game struct {
 	pic, head, sprite        int
 	enemies                  []*Actor
 	fight                    *Battle
+	ending                   *endingScene
 	sheet                    *characterSheet
 	speed                    int
 	restSteps                int
@@ -97,9 +98,6 @@ func (g *game) arrival() {
 		g.changed = false
 		for _, v := range []int{4, 0, 1} {
 			g.run(v)
-			if v == 4 && g.Area == 26 && g.Mem[0x4ab3] == 254 {
-				g.Mem[0x4aa2] = 255
-			}
 			if g.changed || g.ended {
 				break
 			}
@@ -290,7 +288,10 @@ func (g *game) play() {
 				g.run(0)
 				if !g.changed && !g.ended {
 					x, y := g.Mem[0x49c3], g.Mem[0x49c4]
-					g.travel()
+					if g.Mem[0x6dc9] < 255 {
+						g.travel()
+					}
+					g.Mem[0x6dc9] = 0
 					if x != g.Mem[0x49c3] || y != g.Mem[0x49c4] {
 						g.advanceTime(720)
 					}

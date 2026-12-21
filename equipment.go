@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 )
 
@@ -210,6 +211,11 @@ func (a *Actor) Ready(i int) error {
 			return errors.New("cannot remove cursed item")
 		}
 	}
+	a.changeGear(table, next)
+	return nil
+}
+
+func (a *Actor) changeGear(table itemTable, next []Item) {
 	old, newGear := a.gear(table, a.Items), a.gear(table, next)
 	a.AC += old.armor - newGear.armor
 	a.Move += newGear.speed - old.speed
@@ -220,6 +226,30 @@ func (a *Actor) Ready(i int) error {
 	for j := range a.Saves {
 		a.Saves[j] += old.save - newGear.save
 	}
-	copy(a.Items, next)
-	return nil
+	a.Items = next
+}
+
+func (g *game) rob(all bool, percent int) {
+	for i, n := range g.Money {
+		g.Money[i] = n * max(0, 100-percent) / 100
+	}
+	for i, p := range g.Party {
+		if !all && i != g.Selected {
+			continue
+		}
+		// Each heavy item reduces the chance for all subsequent stacks.
+		chance := percent
+		kept := slices.DeleteFunc(slices.Clone(p.Items), func(it Item) bool {
+			weight := binary.LittleEndian.Uint16(it[0x37:])
+			if weight > 255 {
+				chance -= 90
+			} else if weight > 24 {
+				chance -= 50
+			}
+			return g.rng.Intn(100) < chance
+		})
+		if len(kept) != len(p.Items) {
+			p.changeGear(missileTable(), kept)
+		}
+	}
 }
