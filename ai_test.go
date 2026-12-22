@@ -2,6 +2,18 @@ package main
 
 import "testing"
 
+func TestGiantPatrolTargetOrder(t *testing.T) {
+	// Finn's second turn in the castle patrol. Both giants extend south
+	// into melee range. DOS rolls 2 on a d2 and strikes the western one.
+	finn := &Actor{HP: 34, X: 24, Y: 9}
+	west := &Actor{HP: 30, Enemy: true, Size: 2, X: 23, Y: 7}
+	east := &Actor{HP: 14, Enemy: true, Size: 2, X: 25, Y: 7}
+	b := Battle{Actors: []*Actor{finn, west, east}}
+	if got := b.opponents(finn, 1, true); len(got) != 2 || got[1] != west {
+		t.Fatal("giant patrol should sort northeast before northwest")
+	}
+}
+
 func TestAITargetRetention(t *testing.T) {
 	a := &Actor{HP: 10}
 	b, far := missileBattle(a)

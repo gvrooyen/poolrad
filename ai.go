@@ -45,10 +45,11 @@ func (b *Battle) opponents(a *Actor, reach int, ignoreTerrain bool) []*Actor {
 			continue
 		}
 		if ignoreTerrain || b.field.visible(a, t) {
-			// Measure the cone from the nearest square of a large attacker.
-			r := a.footprint()
+			// Use the same pair of footprint cells for cost and direction.
+			r, s := a.footprint(), t.footprint()
 			origin := Actor{X: max(a.X, min(t.X, r.Max.X-1)), Y: max(a.Y, min(t.Y, r.Max.Y-1))}
-			scan = append(scan, sight{t, cost, toward(&origin, t)})
+			target := Actor{X: max(t.X, min(a.X, s.Max.X-1)), Y: max(t.Y, min(a.Y, s.Max.Y-1))}
+			scan = append(scan, sight{t, cost, toward(&origin, &target)})
 		}
 	}
 	var list []*Actor
