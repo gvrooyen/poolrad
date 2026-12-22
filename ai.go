@@ -214,11 +214,14 @@ func (b *Battle) quickTurn(a *Actor) {
 					continue
 				}
 				t = list[b.roll(1, len(list))-1]
-				a.aiTarget = t
 				if reach > 1 && w[14]&0x14 != 0x14 && missileDistance(a, list[0]) == 1 {
+					// DOS returns to the outer target search after switching
+					// weapons. The discarded missile pick was only a local.
 					b.chooseWeapons(a)
+					b.findTarget(a, 255, true, false)
 					continue
 				}
+				a.aiTarget = t
 			}
 			if missileDistance(a, t) == 1 {
 				if b.sweep(a, t) {

@@ -43,7 +43,7 @@ func TestJourney(t *testing.T) {
 			case mage.countSpell(21) < 2:
 				keys = "MQ.ve" + docks + keep
 			case g.fight.Actors[g.fight.Turn] == mage:
-				keys = "cct"
+				keys = "ccnnt"
 				if mage.countSpell(21) == 2 {
 					// The first target is adjacent. Don't put Tarry to sleep.
 					keys = "ccnt"

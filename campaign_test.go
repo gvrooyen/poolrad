@@ -76,26 +76,36 @@ func levelOneCampaign(t *testing.T, password string) {
 			"EEEENEEENEEEEWNN!" // return to the fighters' school
 		route += "SSWWWSEESSSSSSSSSWENNNNNNNNWWWWWWWW" + strings.Repeat("L", 28) + "!"
 		route += "EEEEEEEESSSSSSSSWENNNNNNNNWWWWWWWW!" // rest and return
-		route += "WSSSWNNNNNENWESWWWWN!SWWSWWNWWNNEEE!WSWWSWWNNWWESWSNENESSEESSWN"
+		route += "WSSSWNNNNNENWESWWWWN!SWWSWWNWWNNEEE!WSWWSWWNNWWESWSNENESSEESSWN!"
+		route += "SEENEENEEEEEESSSSSENNNEEEEEEEEESSSSSSSE" + // sell the spoils
+			"WNNNNNNNNWWNEEENNSSWWWSEESSSSSSSSSWENNNNNNNNWWWWWWWW!" // train and rest
+		route += "WSSSWNNNNNWWWWWSSSSSWWWSWWWWWNNNEWSSSEESSSE"
 		rolls, checksum = 36971, 0x51181bc8
 	}
+	checkpoint := 0
 	walk(t, g, route, func(g *game) string {
 		if g.mode == "explore" {
-			switch g.Mem[0x4abb] {
-			case 4:
+			checkpoint++
+			switch checkpoint {
+			case 1:
 				checkFirstPromotion(t, g, dice, password, rolls, checksum)
-			case 15:
-				if len(dice.tape) == 33*4 {
-					if dice.state != 0x923587f5 {
-						t.Fatal("unexpected seed after resting")
-					}
-				} else {
-					checkSlumsEntrance(t, g, dice)
+			case 2:
+				checkSlumsEntrance(t, g, dice)
+			case 3:
+				if dice.state != 0x923587f5 {
+					t.Fatal("unexpected seed after resting")
 				}
-			case 17:
+			case 4:
 				checkSlumsRolls(t, dice, 2563, 0x09dd385e)
-			case 18:
+			case 5:
 				checkSlumsRolls(t, dice, 2602, 0xa915ac02)
+			case 6:
+				checkSlumsRolls(t, dice, 5793, 0xab0d3ad0)
+				checkSlumsParty(t, g, 20, [6]int{10, 25, 8, 14, 14, 14})
+			case 7:
+				if dice.state != 0x7823223a || g.goldValue() != 11318 {
+					t.Fatalf("after training: %08x, %d GP", dice.state, g.goldValue())
+				}
 			default:
 				t.Fatalf("unexpected Slums count %d", g.Mem[0x4abb])
 			}
@@ -104,6 +114,20 @@ func levelOneCampaign(t *testing.T, password string) {
 		}
 		if keys == "" && slices.Contains(g.options, "Rest") {
 			keys = "ry" + strings.Repeat("i", 70) + "re"
+		}
+		if keys == "" && slices.Contains(g.options, "Sell") && checkpoint == 6 {
+			keys = "vl"
+			skip, taken := 0, 0
+			for _, item := range g.Loot {
+				if item.Price() < 600 {
+					skip++
+					continue
+				}
+				keys += strings.Repeat("n", skip) + "t."
+				skip = 0
+				taken++
+			}
+			keys += "eesnnn" + strings.Repeat("s.", taken) + "ee"
 		}
 		if keys == "" && slices.Contains(g.options, "Sell") {
 			// Buy and ready a long sword, splint mail and shield for each fighter.
@@ -120,6 +144,10 @@ func levelOneCampaign(t *testing.T, password string) {
 		} else if g.Area == 11 && (strings.Contains(g.text, "DUEL?") || strings.Contains(g.text, "PARTNER")) {
 			return "n"
 		} else if slices.Contains(g.options, "Train") {
+			if checkpoint == 6 {
+				keys = strings.Repeat("y.nt", 5) + "y.e"
+				return "t"
+			}
 			if g.Selected == 0 {
 				keys = "ty.e" // train Bart, confirm, acknowledge, exit
 				return "n"
@@ -144,11 +172,16 @@ func levelOneCampaign(t *testing.T, password string) {
 		checkFirstPromotion(t, g, dice, password, rolls, checksum)
 		return
 	}
-	checkSlumsRolls(t, dice, 5793, 0xab0d3ad0)
-	if g.Mem[0x4abb] != 20 {
-		t.Fatal("expected twenty Slums victories")
+	checkSlumsRolls(t, dice, 20369, 0xd8a1ce13)
+	checkSlumsParty(t, g, 23, [6]int{9, 17, 27, 22, 15, 22})
+}
+
+func checkSlumsParty(t *testing.T, g *game, wins int, health [6]int) {
+	t.Helper()
+	if int(g.Mem[0x4abb]) != wins {
+		t.Fatalf("expected %d Slums victories", wins)
 	}
-	for i, hp := range []int{10, 25, 8, 14, 14, 14} {
+	for i, hp := range health {
 		if p := g.Party[i]; p.HP != hp || p.Dead {
 			t.Errorf("%s: %d HP, dead %v, DOS %d HP", p.Name, p.HP, p.Dead, hp)
 		}
