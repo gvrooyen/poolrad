@@ -2,6 +2,7 @@ package main
 
 import (
 	"hash/crc32"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -20,7 +21,9 @@ func walk(t *testing.T, g *game, route string, respond func(*game) string) {
 		case "explore":
 			if strings.HasPrefix(route, "!") {
 				route = route[1:]
-				respond(g) // inspect the checkpoint before sending another key
+				if key := respond(g); key != "" {
+					return key
+				}
 			}
 			if route == "" {
 				g.ended = true
@@ -84,14 +87,15 @@ func levelOneCampaign(t *testing.T, password string) {
 		route += "SEENEENEEEEEESSSSSENNNEEEEEEEEESSSSSSSE" + // sell the spoils
 			"WNNNNNNNNWWNEEENNSSWWWSEESSSSSSSSSWENNNNNNNNWWWWWWWW!" // train and rest
 		route += "WSSSWNNNNNWWWWWSSSSSWWWSWWWWWNNNEWSSSEESSSE!"
-		route += "RWNNNEEEESSSSWWWWSSWSWN!" // rest before the trolls
+		route += "RWNNNEEEESSSSWWWWSSWSWN!"                               // rest before the trolls
 		route += "SENENNEEEENNNNWNEEENNNNNEEEEESSSSSENNNEEEEENEENEEENN" + // school
 			"SSWWWSEESSSSSSSSSWENNNNNNNNWWNWWSWWWWWW" + // inn
 			"WSSSWNNNNNWWWWWSSSSSWWWSESSSSSSEENNESSENNEENEE!SE!" // last fight
-		route += "WNWWSWWSSWNNWSSWWNNNNNNWNEEENNNNNEEEEESSSSSENNNEEEEEESE" // clerk
+		route += "WNWWSWWSSWNNWSSWWNNNNNNWNEEENNNNNEEEEESSSSSENNNEEEEEESE!" // clerk
 		rolls, checksum = 36971, 0x51181bc8
 	}
 	checkpoint := 0
+	free := false
 	walk(t, g, route, func(g *game) string {
 		if g.mode == "explore" {
 			checkpoint++
@@ -133,6 +137,12 @@ func levelOneCampaign(t *testing.T, password string) {
 			case 11:
 				checkSlumsRolls(t, dice, 1583, 0xa464b82c)
 				checkSlumsParty(t, g, 254, [6]int{25, 32, 28, 38, 27, 34})
+			case 12:
+				if g.Area != 8 || g.Mem[0x4abb] != 255 || g.Mem[0x4ac1] != 2 || g.goldValue() != 9287 {
+					t.Fatalf("Slums reward: area %d, flag %d, progress %d, %d GP", g.Area, g.Mem[0x4abb], g.Mem[0x4ac1], g.goldValue())
+				}
+				g.show = liberationReplay(t, dice, &free)
+				return g.show(g)
 			default:
 				t.Fatalf("unexpected Slums count %d", g.Mem[0x4abb])
 			}
@@ -210,8 +220,75 @@ func levelOneCampaign(t *testing.T, password string) {
 		checkFirstPromotion(t, g, dice, password, rolls, checksum)
 		return
 	}
-	if g.Area != 8 || g.Mem[0x4abb] != 255 || g.Mem[0x4ac1] != 2 || g.goldValue() != 9287 {
-		t.Fatalf("Slums reward: area %d, flag %d, progress %d, %d GP", g.Area, g.Mem[0x4abb], g.Mem[0x4ac1], g.goldValue())
+	if !free || g.Area != 8 || g.Mem[0x4aba] != 255 || g.Money[5] != 204 || g.Money[6] != 117 || g.goldValue() != 10192 {
+		t.Fatalf("liberation: area %d, flag %d, purse %v", g.Area, g.Mem[0x4aba], g.Money)
+	}
+	if len(dice.tape) != 5903*4 || crc32.ChecksumIEEE(dice.tape) != 0x86b5bbb0 {
+		t.Fatalf("tower to clerk: %d rolls %08x", len(dice.tape)/4, crc32.ChecksumIEEE(dice.tape))
+	}
+	for i, hp := range []int{16, 42, 39, 47, 6, 51} {
+		p := g.Party[i]
+		if p.HP != hp || p.Level != 8 || p.XP != []int{189199, 189319, 188913, 189407, 189285, 189121}[i] {
+			t.Errorf("%s: level %d, HP %d, XP %d", p.Name, p.Level, p.HP, p.XP)
+		}
+	}
+}
+
+// The recording starts at the clerk. A-F select a duelist and return to
+// the school; X leaves and re-enters without fighting. No save is loaded.
+func liberationReplay(t *testing.T, dice *recordedDice, free *bool) func(*game) string {
+	data, err := os.ReadFile("testdata/liberation.keys")
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := strings.Join(strings.Fields(string(data)), "")
+	for i, duel := range "ABCDEF" {
+		keys = strings.ReplaceAll(keys, string(duel), "U.y"+string("123456"[i])+".VUUVU")
+	}
+	keys = strings.ReplaceAll(keys, "X", "VUVU")
+	special := map[byte]string{'U': "up", 'V': "down", 'L': "left", 'R': "right", '.': "enter"}
+	checkpoint, steps := 0, 0
+	return func(g *game) string {
+		steps++
+		if steps > 50000 {
+			t.Fatalf("stalled in area %d: %s %s", g.Area, g.mode, g.text)
+		}
+		switch g.mode {
+		case "auto":
+			if g.Area == 7 && !g.fight.Actors[g.fight.Turn].Enemy {
+				return " " // leave Quick for the tower
+			}
+		case "explore", "choice", "move", "turn":
+			if strings.Contains(g.text, "PHLAN IS FREE!") {
+				*free = true
+			}
+			if strings.HasPrefix(keys, "!") {
+				keys = keys[1:]
+				checkpoint++
+				// DOS checkpoints: Stojanow Gate, its victory, tower stairs.
+				if dice.state != []dosRandom{0x4f95abdc, 0xd2867153, 0x1ec692ef}[checkpoint-1] {
+					t.Fatalf("checkpoint %d: seed %08x", checkpoint, dice.state)
+				}
+				if checkpoint == 2 && (len(dice.tape) != 4251*4 || crc32.ChecksumIEEE(dice.tape) != 0xc9d85ba2) {
+					t.Fatalf("gate: %d rolls %08x", len(dice.tape)/4, crc32.ChecksumIEEE(dice.tape))
+				}
+				dice.tape = nil
+			}
+			if keys == "" {
+				if g.mode != "explore" || checkpoint != 3 {
+					t.Fatalf("unexpected end: %s %s", g.mode, g.text)
+				}
+				g.ended = true
+				return ""
+			}
+			k := keys[0]
+			keys = keys[1:]
+			if key := special[k]; key != "" {
+				return key
+			}
+			return string(k)
+		}
+		return "enter"
 	}
 }
 
