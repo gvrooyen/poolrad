@@ -10,15 +10,15 @@ Welcome back to Phlan! This is a hobby remake of the engine behind SSI’s 1988 
 
 Install Go 1.24 or newer, a C compiler, `pkg-config` and the SDL2 development files. On Debian or Ubuntu, the packages for the last three are `build-essential`, `pkg-config` and `libsdl2-dev`.
 
-1. Copy the `.dax` archives, `items` and `start.exe` from your DOS installation into the directory containing `go.mod`. On a case-sensitive filesystem, use lowercase filenames.
-2. Open a terminal in that directory and run the commands below. The first extracts the wilderness map from the DOS edition used for this project. The second builds and starts the game.
+From the repository root, point the game at your DOS installation. It can be read-only, and filenames can be upper or lower case.
 
 ```sh
-test -f wilderness.map || dd if=start.exe of=wilderness.map bs=1 skip=44434 count=1584
-go run .
+go run . -data /path/to/your/dos/game
 ```
 
-Go embeds `wilderness.map` at build time. Once you’ve extracted it, you can put `start.exe` away. The engine never runs the DOS executable, and you don’t need DOSBox or `game.ovr`. The map offset may differ in other releases.
+Alternatively, put your `.dax` archives, `items` and `start.exe` in `data/` and run `go run .`. The engine reads the wilderness map from `start.exe` unless you already have `wilderness.map` there. It never executes DOS code. The map offset may differ in other releases.
+
+The game creates `saves/` in the directory you launch it from. **Upgrading?** Move your existing `phlan*.gob` files into `saves/`. Keep DOS saves with the original game files for **Import**.
 
 ## Your first commission
 
@@ -72,7 +72,7 @@ Other conveniences you’ll find along the way:
 
 For a look behind the campfire, start with [spell preparation](campmagic.go). For a monster’s view of the battlefield, try [the combat AI](ai.go). The [engine guide](docs/guide.md#change-the-rules) points to the other rules and explains how to replay the opening quests.
 
-With your game files in place, you can also run a complete campaign using keyboard inputs. This test creates its own party and needs no saved characters:
+With your game files in `data/` (or `PHLAN_DATA` set to the absolute path of your installation), you can run a complete campaign using keyboard inputs. This test creates its own party and needs no saved characters:
 
 ```sh
 go test -run '^TestLevelOneCampaign$' -count=1

@@ -1,21 +1,13 @@
 package main
 
 import (
-	"os"
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 )
 
-// Aim and the combat HUD ask repeatedly about the same immutable ITEMS data.
-var missileTable = sync.OnceValue(func() itemTable {
-	data, _ := os.ReadFile("items")
-	return data
-})
-
 func (a *Actor) readyWeapon() (int, []byte) {
-	table := missileTable()
+	table := itemTable(library.Items)
 	weapon := -1
 	var entry []byte
 	for i, it := range a.Items {
@@ -46,7 +38,7 @@ func (a *Actor) rangedOnly() bool {
 }
 
 func (a *Actor) readyMelee() {
-	table := missileTable()
+	table := itemTable(library.Items)
 	for i, it := range a.Items {
 		w := table.entry(it)
 		if w[0] == 0 && w[12] <= 1 && a.Ready(i) == nil {
@@ -211,7 +203,7 @@ func (a *Actor) spendMissiles(i, used int) {
 		return
 	}
 	// As in Ready, preserve saved modifiers not due to the expended gear.
-	table := missileTable()
+	table := itemTable(library.Items)
 	old := a.gear(table, a.Items)
 	a.Items = slices.Delete(a.Items, i, i+1)
 	next := a.gear(table, a.Items)

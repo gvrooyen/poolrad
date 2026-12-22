@@ -10,7 +10,7 @@ import (
 func TestDOSPartyImport(t *testing.T) {
 	dir := t.TempDir()
 	for _, ext := range []string{"sav", "itm"} {
-		data, err := os.ReadFile("chrdatb1." + ext)
+		data, err := library.ReadFile("chrdatb1." + ext)
 		if err != nil {
 			t.Fatal(err)
 		}

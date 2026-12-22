@@ -58,7 +58,7 @@ func TestAIWeaponRecords(t *testing.T) {
 }
 
 func TestAIWeaponThrowers(t *testing.T) {
-	stock := items(record("item", 3, 53))
+	stock := items(library.Record("item", 3, 53))
 	a, foe := party()[0], monster(1, 2)
 	foe.X = 1
 	b := Battle{Actors: []*Actor{a, foe}}
@@ -78,7 +78,7 @@ func TestAIWeaponThrowers(t *testing.T) {
 	if a.Items[1][0x34] != 1 {
 		t.Fatal("sling needs no ammunition")
 	}
-	a.Items = append(a.Items, items(record("item", 3, 54))[0])
+	a.Items = append(a.Items, items(library.Record("item", 3, 54))[0])
 	a.aiTarget = monster(1, 22)
 	b.chooseWeapons(a)
 	if a.Items[2][0x34] != 1 {

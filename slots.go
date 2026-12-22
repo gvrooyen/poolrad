@@ -3,8 +3,12 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 )
+
+const saveDir = "saves"
+const quicksave = saveDir + "/phlan.gob"
 
 func (g *game) slotMenu(action string) bool {
 	if g.replaying {
@@ -16,7 +20,13 @@ func (g *game) slotMenu(action string) bool {
 		g.inSlots, g.sheet, g.options, g.focus, g.text = false, sheet, options, focus, text
 	}()
 	s := &characterSheet{title: action + " game", list: make([]string, 10), plain: true}
-	files, _ := os.ReadDir(".")
+	// Import is the only menu that reads the original installation. Even a
+	// DOS export goes into a new directory alongside the native saves.
+	dir := saveDir
+	if action == "Import" {
+		dir = library.Dir
+	}
+	files, _ := os.ReadDir(dir)
 	names := map[string]bool{}
 	for _, f := range files {
 		names[strings.ToUpper(f.Name())] = true
@@ -78,16 +88,18 @@ func (g *game) slotMenu(action string) bool {
 					return false
 				}
 			}
-			err = g.save(file)
+			err = g.save(filepath.Join(saveDir, file))
 			g.text = fmt.Sprintf("Saved game %c.", letter)
 		case "Load":
-			err = g.restore(file)
+			err = g.restore(filepath.Join(saveDir, file))
 		case "Import":
-			err = g.importDOS(".", letter)
+			err = g.importDOS(library.Dir, letter)
 		case "Export":
-			var dir string
-			dir, err = g.exportDOS(".", letter)
-			g.text = "DOS files written to " + dir
+			if err = os.MkdirAll(saveDir, 0700); err == nil {
+				var output string
+				output, err = g.exportDOS(saveDir, letter)
+				g.text = "DOS files written to " + output
+			}
 		}
 		if err != nil {
 			g.text = err.Error()

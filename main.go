@@ -162,13 +162,16 @@ func main() {
 	// DOS int 21h/2Ch returns hour:minute in CX and second:hundredth in DX.
 	seed := flag.Int64("seed", int64(now.Second()<<24|now.Nanosecond()/10000000<<16|now.Hour()<<8|now.Minute()), "initial DOS random state (defaults to the clock)")
 	square := flag.Bool("square-pixels", false, "display the original 320x200 proportions without CRT correction")
+	data := flag.String("data", "data", "directory containing the DOS game files")
 	flag.Parse()
-	g := newGame(*seed, interactive)
-	g.squarePixels = *square
-	if len(record("ecl", 3, 0)) < 22 || len(record("8x8d", 1, 201)) < 65*8 {
-		fmt.Fprintln(os.Stderr, "Run from the game data directory with the DAX archives and items.")
+	var err error
+	library, err = openStore(*data)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "Game data:", err, "(use -data to select your DOS installation)")
 		os.Exit(1)
 	}
+	g := newGame(*seed, interactive)
+	g.squarePixels = *square
 	height := 480
 	if g.squarePixels {
 		height = 400

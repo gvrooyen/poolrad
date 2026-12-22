@@ -19,7 +19,7 @@ func TestMapFields(t *testing.T) {
 	} {
 		var g game
 		g.Area = test.area
-		g.Geo = record("geo", test.disk, test.area)
+		g.Geo = library.Record("geo", test.disk, test.area)
 		g.Mem[posX], g.Mem[posY] = uint16(test.x), uint16(test.y)
 		var f battlefield
 		g.mapField(&f)

@@ -7,7 +7,7 @@ import (
 )
 
 func TestAIMagicTable(t *testing.T) {
-	d, err := os.ReadFile("start.exe")
+	d, err := library.ReadFile("start.exe")
 	if os.IsNotExist(err) {
 		t.Skip("optional DOS reference binary not installed")
 	}

@@ -4,7 +4,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 )
@@ -227,11 +226,7 @@ func (a *Actor) Ready(i int) error {
 	if i < 0 || i >= len(a.Items) {
 		return errors.New("invalid item index")
 	}
-	data, err := os.ReadFile("items")
-	if err != nil {
-		return err
-	}
-	table := itemTable(data)
+	table := itemTable(library.Items)
 	next := append([]Item(nil), a.Items...)
 	for _, it := range next {
 		if 2+16*(int(it[0x2e])+1) > len(table) {
@@ -311,7 +306,7 @@ func (g *game) rob(all bool, percent int) {
 			return g.rng.Intn(100) < chance
 		})
 		if len(kept) != len(p.Items) {
-			p.changeGear(missileTable(), kept)
+			p.changeGear(itemTable(library.Items), kept)
 		}
 	}
 }

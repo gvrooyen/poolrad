@@ -93,7 +93,7 @@ func (g *game) position() (int, int, int) {
 }
 func (g *game) disk() int { return int(g.Mem[block]) }
 func (g *game) enter(id int) {
-	data := record("ecl", g.disk(), id)
+	data := library.Record("ecl", g.disk(), id)
 	if len(data) < 22 {
 		panic(fmt.Sprintf("missing ECL%d #%d", g.disk(), id))
 	}
@@ -263,7 +263,12 @@ func (g *game) save(file string) error {
 		w = g.origin
 		w.Combat.End = *g.rng.(*dosRandom)
 	}
-	f, err := os.CreateTemp(filepath.Dir(file), ".phlan-*")
+	dir := filepath.Dir(file)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	// Write beside the destination so a failed encode cannot spoil a save.
+	f, err := os.CreateTemp(dir, ".phlan-*")
 	if err != nil {
 		return err
 	}
@@ -337,7 +342,7 @@ func (g *game) play() {
 				continue
 			}
 		case 1:
-			if err := g.restore("phlan.gob"); err != nil {
+			if err := g.restore(quicksave); err != nil {
 				g.text = err.Error()
 				g.pause()
 				continue
@@ -449,11 +454,11 @@ func (g *game) action(k string) {
 		g.slotMenu("Export")
 	case "f5":
 		g.text = "Game saved."
-		if e := g.save("phlan.gob"); e != nil {
+		if e := g.save(quicksave); e != nil {
 			g.text = e.Error()
 		}
 	case "f9":
-		if e := g.restore("phlan.gob"); e != nil {
+		if e := g.restore(quicksave); e != nil {
 			g.text = e.Error()
 		} else {
 			g.text = "Game restored."

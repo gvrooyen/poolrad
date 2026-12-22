@@ -35,7 +35,7 @@ func dosActor(ch, inventory, effects []byte) (*Actor, error) {
 	p.Stoned = ch[0x10c] == 7
 	p.Items = items(inventory)
 	for _, it := range p.Items {
-		if 2+16*(int(it[46])+1) > len(missileTable()) {
+		if 2+16*(int(it[46])+1) > len(itemTable(library.Items)) {
 			return nil, fmt.Errorf("invalid item for %s", p.Name)
 		}
 	}
@@ -100,7 +100,7 @@ func (g *game) importDOS(dir string, slot byte) error {
 		// Some releases retain the previous area in 49F2. Identify the
 		// running script by its five immutable entry vectors instead.
 		matches := func(id int) bool {
-			r := record("ecl", disk, id)
+			r := library.Record("ecl", disk, id)
 			return len(r) >= 22 && bytes.Equal(r[2:22], d[0x1401:0x1415])
 		}
 		if !matches(w.Area) {
@@ -123,7 +123,7 @@ func (g *game) importDOS(dir string, slot byte) error {
 				return fmt.Errorf("invalid wilderness position")
 			}
 		} else {
-			w.Geo = bytes.Clone(record("geo", disk, int(w.Mem[0x49c5])))
+			w.Geo = bytes.Clone(library.Record("geo", disk, int(w.Mem[0x49c5])))
 			if len(w.Geo) != 1026 || w.Mem[posX] > 15 || w.Mem[posY] > 15 {
 				return fmt.Errorf("invalid DOS map")
 			}

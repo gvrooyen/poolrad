@@ -53,7 +53,7 @@ func (c canvas) label(x, y int, col color.Color, text string) {
 // 8X8D1 #201 uses six-bit screen codes, not ASCII. After Z come
 // frame pieces, so use parentheses for the interface's key hints.
 func (c canvas) glyphs(x, y, scale int, col color.Color, text string) {
-	font := record("8x8d", 1, 201)
+	font := library.Record("8x8d", 1, 201)
 	for _, ch := range strings.ToUpper(text) {
 		switch {
 		case ch >= 'A' && ch <= 'Z':

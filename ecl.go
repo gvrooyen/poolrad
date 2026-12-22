@@ -371,7 +371,7 @@ func (g *game) run(vector int) {
 			return
 		case 0x21:
 			if x != 127 && x != 255 && g.Mem[0x49e6] != 0 {
-				g.Geo = append([]byte(nil), record("geo", g.disk(), x)...)
+				g.Geo = append([]byte(nil), library.Record("geo", g.disk(), x)...)
 				g.write(0x49c5, x)
 				g.write(0x6dc9, 0)
 			}
@@ -403,7 +403,7 @@ func (g *game) run(vector int) {
 				g.coins[i] = args[i].v
 			}
 			if id := args[7].v; id < 128 {
-				for _, it := range items(record("item", g.disk(), id)) {
+				for _, it := range items(library.Record("item", g.disk(), id)) {
 					g.stock = append([]Item{it}, g.stock...)
 				}
 			} else if id < 255 {

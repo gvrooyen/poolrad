@@ -26,7 +26,7 @@ func TestPictures(t *testing.T) {
 	}
 	// Compare the third frame against the raw delta and the first frame,
 	// not the intervening frame. Two pixels per byte, left pixel first.
-	data := record("pic", 1, 1)
+	data := library.Record("pic", 1, 1)
 	img := picture("pic", 1, 1, 2).(*image.Paletted)
 	const size = 88 * 88 / 2
 	for i := 0; i < size; i++ {
@@ -78,7 +78,7 @@ func TestViewDirections(t *testing.T) {
 func TestMultiSetWallBanks(t *testing.T) {
 	art := loadWallArt(3, [3]int{0, 65535, 65535})
 	for k := 0; k < 3; k++ {
-		bank := record("8x8d", 3, 101+k)
+		bank := library.Record("8x8d", 3, 101+k)
 		if len(bank) < 49 || !bytes.Equal(art.tiles[46+70*k], bank[17:49]) {
 			t.Fatalf("wrong tile bank for slot %d", k+1)
 		}

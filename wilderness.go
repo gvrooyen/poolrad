@@ -1,15 +1,6 @@
 package main
 
-import (
-	_ "embed"
-	"image"
-)
-
-// The supplied edition stores the map among its constant data, not in GEO.
-// Extracted once at offset 0xad92, 44 columns by 36 rows, one tile per byte.
-//
-//go:embed wilderness.map
-var terrain []byte
+import "image"
 
 func (g *game) outside() bool { return g.Area >= 25 && g.Area <= 27 && g.Mem[0x49e6] == 0 }
 func (g *game) travel() {
@@ -17,7 +8,7 @@ func (g *game) travel() {
 	x, y = ahead(x, y, d)
 	x = min(15, max(0, x))
 	y = min(35, max(0, y))
-	t := terrain[y*44+x+(g.Area-25)*13]
+	t := library.Terrain[y*44+x+(g.Area-25)*13]
 	switch t {
 	case 0x4e, 0x7e, 0x7f, 0x80, 0x82, 0x83, 0x84, 0xa8, 0xa9, 0xaa, 0xab, 0xac, 0xae, 0xaf, 0xb0, 0xb1, 0xb2, 0xb3, 0xbc, 0xdd, 0xde, 0xe1, 0xe2, 0xe3, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8, 0xe9, 0xf5:
 		return
@@ -41,7 +32,7 @@ func (g *game) landscape() image.Image {
 	for j := range 5 {
 		for i := range 5 {
 			u, v := left+i, top+j
-			id := int(terrain[v*44+u])
+			id := int(library.Terrain[v*44+u])
 			switch {
 			case u == 12 && v == 31 && m[0x4a8c] != 255:
 				id = 2

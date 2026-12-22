@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -11,23 +10,7 @@ import (
 
 func TestCombatSaves(t *testing.T) {
 	// Exercise the real hotkeys without touching the player's saves.
-	dir := t.TempDir()
-	root, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, pattern := range []string{"*.dax", "items", "chrdatb*"} {
-		files, err := filepath.Glob(filepath.Join(root, pattern))
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, file := range files {
-			if err := os.Symlink(file, filepath.Join(dir, filepath.Base(file))); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	t.Chdir(dir)
+	t.Chdir(t.TempDir())
 	// Reach Carry's Sleep prompt in the Slums, after three player turns.
 	opening := tour + clerk + strings.TrimSuffix(slums, "t")
 	var aim, turn []byte
@@ -102,15 +85,20 @@ func TestCombatSaves(t *testing.T) {
 	// Save in Aim, change targets, restore, cast, then save the next turn.
 	// Cancel once from inventory and load the slot from inside Move.
 	play(27, opening, "f5", "n", "f9", "t", "f2", "j", "enter", "v", "f3", "x", "e", "m", "f3", "j", "alt-q")
+	for _, path := range []string{"saves/phlan.gob", "saves/phlan-J.gob"} {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatal(err)
+		}
+	}
 	play(123, "l", "t", "alt-q")
 	play(123, "sj", "alt-q")
 	// A replay from incompatible rules must not replace a running fight.
 	bad := newGame(1, nil)
-	if err := bad.restore("phlan.gob"); err != nil {
+	if err := bad.restore(quicksave); err != nil {
 		t.Fatal(err)
 	}
 	bad.Combat.End++
-	if err := bad.save("phlan.gob"); err != nil {
+	if err := bad.save(quicksave); err != nil {
 		t.Fatal(err)
 	}
 	play(27, opening, "f9", "dismiss", "t", "alt-q")

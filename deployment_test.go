@@ -43,7 +43,7 @@ func TestDeployRanks(t *testing.T) {
 
 func TestDeployGEO(t *testing.T) {
 	var g game
-	g.Area, g.Geo = 20, record("geo", 2, 20)
+	g.Area, g.Geo = 20, library.Record("geo", 2, 20)
 	g.Party = []*Actor{{HP: 1}, {HP: 1}}
 	g.enemies = []*Actor{{HP: 1}}
 	// Dead end open only east: the party does not skip the second line.
@@ -82,7 +82,7 @@ func TestDeployRingOrder(t *testing.T) {
 		t.Fatalf("expected rear ring, got %d,%d", a.X, a.Y)
 	}
 	// GEO20 blocks the rear but allows the western ring.
-	g.Geo = record("geo", 2, 20)
+	g.Geo = library.Record("geo", 2, 20)
 	g.deploy(&Battle{field: f})
 	if a := g.Party[0]; a.X != 25 || a.Y != 13 {
 		t.Fatalf("expected western ring, got %d,%d", a.X, a.Y)
@@ -93,7 +93,7 @@ func TestDeployOverflow(t *testing.T) {
 	// The Slums patrol at (9,2) requests 61 monsters, but the DOS
 	// initiative scan only visits 45 actors including the six heroes.
 	g := newGame(1, nil)
-	g.Area, g.Geo = 20, record("geo", 2, 20)
+	g.Area, g.Geo = 20, library.Record("geo", 2, 20)
 	g.Mem[posX], g.Mem[posY], g.Mem[direction] = 9, 2, 3
 	for _, group := range [][2]int{{3, 4}, {63, 1}, {2, 56}} {
 		for range group[1] {

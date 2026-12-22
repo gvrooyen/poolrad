@@ -4,7 +4,6 @@ import (
 	"encoding/binary"
 	"fmt"
 	"image"
-	"os"
 )
 
 type Actor struct {
@@ -103,9 +102,9 @@ func decodeActor(d []byte) *Actor {
 func party() []*Actor {
 	var p []*Actor
 	for i := 1; i <= 6; i++ {
-		d, _ := os.ReadFile(fmt.Sprintf("chrdatb%d.sav", i))
-		inventory, _ := os.ReadFile(fmt.Sprintf("chrdatb%d.itm", i))
-		effects, _ := os.ReadFile(fmt.Sprintf("chrdatb%d.spc", i))
+		d, _ := library.ReadFile(fmt.Sprintf("chrdatb%d.sav", i))
+		inventory, _ := library.ReadFile(fmt.Sprintf("chrdatb%d.itm", i))
+		effects, _ := library.ReadFile(fmt.Sprintf("chrdatb%d.spc", i))
 		if a, err := dosActor(d, inventory, effects); err == nil {
 			p = append(p, a)
 		}
@@ -114,20 +113,20 @@ func party() []*Actor {
 }
 
 func monster(block, id int) *Actor {
-	raw := record("moncha", block, id)
+	raw := library.Record("moncha", block, id)
 	a := decodeActor(raw)
 	if a != nil {
 		a.DOSRecord = raw
 		a.Enemy = true
 		a.Icon = id
-		a.Items = items(record("monitm", block, id))
+		a.Items = items(library.Record("monitm", block, id))
 		// MONCHA's cached combat values can predate the MONITM loadout.
-		gear := a.gear(missileTable(), a.Items)
+		gear := a.gear(itemTable(library.Items), a.Items)
 		a.Move = gear.speed
 		a.THAC0 = 60 - int(raw[0x2d]) - gear.hit
 		a.AC = 10 - gear.armor - a.dexArmor()
 		a.Dice[0], a.Sides[0], a.Bonus[0] = gear.dice, gear.sides, gear.bonus
-		for data := record("monspc", block, id); len(data) >= 9; data = data[9:] {
+		for data := library.Record("monspc", block, id); len(data) >= 9; data = data[9:] {
 			a.Traits[data[0]] = true
 			if data[0] == 88 {
 				a.breaths = 3
@@ -439,7 +438,7 @@ func (b *Battle) attackMelee(a, t *Actor, left *[2]int, leaving bool) bool {
 			if leaving {
 				need -= 2 + t.dexArmor()
 				for _, it := range t.Items {
-					if w := missileTable().entry(it); it[0x34] != 0 && w[0] == 1 {
+					if w := itemTable(library.Items).entry(it); it[0x34] != 0 && w[0] == 1 {
 						need -= int(w[6]&127) + int(int8(it[0x32]))
 					}
 				}

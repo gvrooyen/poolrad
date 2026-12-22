@@ -42,7 +42,7 @@ func TestLoadedMove(t *testing.T) {
 
 func TestItemShop(t *testing.T) {
 	for _, id := range []int{52, 53, 54, 55} {
-		stock := items(record("item", 3, id))
+		stock := items(library.Record("item", 3, id))
 		if len(stock) == 0 {
 			t.Fatalf("missing shop %d", id)
 		}
@@ -59,7 +59,7 @@ func TestItemShop(t *testing.T) {
 	}{
 		{52, 10, 50000, "Diamond Necklace"}, {53, 1, 400, "Plate Mail"}, {53, 10, 1, "10 Arrows"}, {54, 1, 50, "Silver Holy Symbol of Sune"}, {55, 0, 25000, "Fine Composite Long Bow"}, {55, 5, 20, "20 Silver Arrows"},
 	} {
-		it := items(record("item", 3, tc.id))[tc.index]
+		it := items(library.Record("item", 3, tc.id))[tc.index]
 		it[0] = 0
 		if !strings.Contains(it.Name(), tc.name) || it.Price() != tc.price {
 			t.Errorf("%+v: got %q %d", tc, it.Name(), it.Price())

@@ -10,7 +10,7 @@ func TestAreaEntry(t *testing.T) {
 	count := 0
 	for disk := 1; disk <= 8; disk++ {
 		for id := 0; id < 256; id++ {
-			if record("ecl", disk, id) == nil {
+			if library.Record("ecl", disk, id) == nil {
 				continue
 			}
 			count++
@@ -84,7 +84,7 @@ func TestSaveRestore(t *testing.T) {
 }
 
 func TestOriginalFont(t *testing.T) {
-	glyphs := record("8x8d", 1, 201)
+	glyphs := library.Record("8x8d", 1, 201)
 	if len(glyphs) != 177*8 || glyphs[8] != 15 {
 		t.Fatal("expected original Gold Box font")
 	}

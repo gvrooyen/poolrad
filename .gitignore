@@ -1,4 +1,7 @@
 # Local DOS installation and extracted data
+/data/
+/saves/
+/poolrad
 /*.dax
 /*.sav
 /*.itm

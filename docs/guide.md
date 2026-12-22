@@ -20,7 +20,7 @@ Start a new adventure if your Go save predates the spellbook system. Those saves
 | Up, Down, R in inventory | Select an item and ready or unready it |
 | F2, F3 | Save or load Go slots A–J during exploration or combat |
 | F4 | Export a new DOS save during exploration |
-| F5, F9 | Replace or restore the quicksave `phlan.gob` |
+| F5, F9 | Replace or restore the quicksave `saves/phlan.gob` |
 | Ctrl-S | Toggle sound |
 | Esc | Quit without saving |
 
@@ -30,7 +30,7 @@ F2, F3, F5 and F9 work whenever combat waits for your input, including Move, Aim
 
 Choose **Import** (I) at the title screen to open **Import DOS Save**. A full slot needs `SAVGAMH.DAT` and matching `CHRDATH1.SAV`, `.ITM` and `.SPC` files for each party member (example: H). Without the world file, the imported party starts a new campaign. Use the slot letter or arrows and Enter. X or Backspace cancels.
 
-F4 creates a separate `dos-export-*` directory. Copy its contents into a **spare copy** of the DOS installation using an empty slot. Go pools money and exports it starting with the first character. Claim loot before transferring. Keep a Go save as well: some active effects, NPCs and calculated stats may differ in DOS. A New Phlan save went from Go to DOS and back with the correct party, position, time and facing. Other areas have not been checked in DOS.
+F4 creates a separate `saves/dos-export-*` directory. Copy its contents into a **spare copy** of the DOS installation using an empty slot. Go pools money and exports it starting with the first character. Claim loot before transferring. Keep a Go save as well: some active effects, NPCs and calculated stats may differ in DOS. A New Phlan save went from Go to DOS and back with the correct party, position, time and facing. Other areas have not been checked in DOS.
 
 ## Create a party and train
 
@@ -73,7 +73,7 @@ The full suite and demo expect the specific experienced party used during develo
 
 ```sh
 go test -count=1 ./...
-sh demo.sh highlights.mp4
+sh scripts/demo.sh highlights.mp4
 ```
 
 The second command requires FFmpeg with libx264 and a new output filename. It records `TestJourney` using a fixed random seed and keyboard inputs, then cuts the footage to highlights. The replay accepts the commissions and wins one battle each in the Slums and Sokal Keep. It does not finish either quest. If you change the pacing or encounters, check the input sequence in `journey_test.go` and the frame numbers in `demo.sh`.
@@ -84,7 +84,7 @@ Combat uses a 50×25 battlefield with a scrolling 7×7 view. `battlefield.go` co
 
 Creatures occupy 1×1, 1×2, 2×1 or 2×2 cells according to their monster records. `ai.go` runs the computer turn for monsters, NPCs and Quick. It picks randomly from a distance-sorted list, remembers targets even behind walls and tries one of six movement orders. Only the manual Enter shortcut uses shortest-path pursuit. `ai_equipment.go` scores weapons and shields. `ai_magic.go` checks readied powers before queued spells, turning and new spells. During Quick, 2 also toggles magic.
 
-`go test -run 'TestAI|TestOgreRoom'` checks individual decisions and the six-orc and ogre encounter. With the supplied `start.exe` present, a test also compares 67 spell and item priority records against its data bytes. The game never reads or runs that file. Exact DOS parity is unverified for crowded deployment, reactions, item charges, interrupted casting and monster effects. The AI can use readied wands and potions and pick multiple Hold Person targets. Manual casting still selects one Hold Person target and has no Use command.
+`go test -run 'TestAI|TestOgreRoom'` checks individual decisions and the six-orc and ogre encounter. With `start.exe` present, a test also compares 67 spell and item priority records against its data bytes. Exact DOS parity is unverified for crowded deployment, reactions, item charges, interrupted casting and monster effects. The AI can use readied wands and potions and pick multiple Hold Person targets. Manual casting still selects one Hold Person target and has no Use command.
 
 Go uses this DOS edition's Turbo Pascal random generator. `go run . -seed 42` sets its starting state instead of reading the clock. `TestOgreRoom` starts after the recorded slot I title and load rolls (`0xe0a11820`). It compares all 1,650 monster loading, terrain and battle rolls against a checksum of the DOS recording, then checks the party's HP and XP.
 

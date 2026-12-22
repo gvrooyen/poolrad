@@ -30,7 +30,7 @@ func (g *game) wildField(f *battlefield) {
 		}
 	}
 	x, y, _ := g.position()
-	flags := wildFlags[terrain[y*44+x+(g.Area-25)*13]]
+	flags := wildFlags[library.Terrain[y*44+x+(g.Area-25)*13]]
 	if flags&0x80 != 0 && g.Mem[0x4ab3] == 0xff {
 		flags = flags&^0x80 | 1
 	}

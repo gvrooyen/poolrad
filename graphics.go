@@ -37,7 +37,7 @@ func (g *game) pictureTimer() (frames, milliseconds int) {
 	if g.pic == 255 || g.head != 255 || g.sheet != nil || g.fight != nil || g.sprite != 0 && g.read(0x6dc1) != 0 {
 		return 0, -1
 	}
-	d := record("pic", g.disk(), g.pic)
+	d := library.Record("pic", g.disk(), g.pic)
 	if len(d) < 5 || d[0] < 2 {
 		return 0, -1
 	}
@@ -53,7 +53,7 @@ func (g *game) pictureTimer() (frames, milliseconds int) {
 
 // picture returns a zero-based PIC frame or static record sub-image.
 func picture(kind string, block, id, frame int) image.Image {
-	data := record(kind, block, id)
+	data := library.Record(kind, block, id)
 	animated := kind == "pic" || kind == "sprit" || kind == "final" && (id == 2 || id == 7 || id == 8)
 	if frame < 0 || len(data) == 0 {
 		return nil
@@ -113,7 +113,7 @@ type wallArt struct {
 func loadWallArt(block int, walls [3]int) *wallArt {
 	art := new(wallArt)
 	bank := func(file, id, start, count int) {
-		w, h, pixels, _ := imageBlock(record("8x8d", file, id))
+		w, h, pixels, _ := imageBlock(library.Record("8x8d", file, id))
 		if w != 8 || h != 8 {
 			return
 		}
@@ -124,7 +124,7 @@ func loadWallArt(block int, walls [3]int) *wallArt {
 	bank(1, 203, 1, 45)
 	for slot := 0; slot < len(walls); {
 		id := walls[slot]
-		defs := record("walldef", block, id)
+		defs := library.Record("walldef", block, id)
 		sets := len(defs) / 780
 		if sets == 0 {
 			slot++

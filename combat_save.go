@@ -143,10 +143,10 @@ func (g *game) key(mode string) string {
 func (g *game) quickCombat(key string) {
 	var err error
 	if key == "f5" {
-		err = g.save("phlan.gob")
+		err = g.save(quicksave)
 		g.notice = "Game saved."
 	} else {
-		err = g.restore("phlan.gob")
+		err = g.restore(quicksave)
 	}
 	if err != nil {
 		g.notice = err.Error()

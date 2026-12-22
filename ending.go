@@ -23,7 +23,7 @@ func (g *game) finale() {
 		}
 	}
 	animate := func(id, y, cycles int) {
-		data := record("final", 5, id)
+		data := library.Record("final", 5, id)
 		if len(data) == 0 {
 			return
 		}

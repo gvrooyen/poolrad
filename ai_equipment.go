@@ -30,7 +30,7 @@ func (a *Actor) weaponScore(it Item, w []byte, otherHands int) byte {
 // FUN_3334_13ca. Unlike manual Ready, Quick swaps first and fixes hands
 // afterwards. In particular a cursed shield can leave its wearer unarmed.
 func (b *Battle) chooseWeapons(a *Actor) {
-	table := missileTable()
+	table := itemTable(library.Items)
 	weapon, shield, otherHands := -1, -1, 0
 	var arrows, quarrels bool
 	for i, it := range a.Items {
