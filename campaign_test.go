@@ -13,11 +13,15 @@ func walk(t *testing.T, g *game, route string, respond func(*game) string) {
 	steps := 0
 	g.show = func(g *game) string {
 		steps++
-		if steps > 20000 {
+		if steps > 200000 {
 			t.Fatalf("stalled in %d: %s %v", g.Area, g.mode, g.options)
 		}
 		switch g.mode {
 		case "explore":
+			if strings.HasPrefix(route, "!") {
+				route = route[1:]
+				respond(g) // inspect the checkpoint before sending another key
+			}
 			if route == "" {
 				g.ended = true
 				return ""
@@ -69,10 +73,19 @@ func levelOneCampaign(t *testing.T, password string) {
 		// Ferran, boat, Look at the pier and return to the clerk.
 		route += "SSSESWSNENWNNNEESSSSSSWWSSSSSLWWWWSWSWWWWWWSSE"
 		route += "WNWWWWWWSSSWWNNNSSEENNN" + // four Slums encounters
-			"EEEENEEENEEEEWNN" // return to the fighters' school
+			"EEEENEEENEEEEWNN!" // return to the fighters' school
+		route += "SSWWWSEESSSSSSSSSWENNNNNNNNWWWWWWWW" + strings.Repeat("L", 28)
 		rolls, checksum = 36971, 0x51181bc8
 	}
 	walk(t, g, route, func(g *game) string {
+		if g.mode == "explore" {
+			checkFirstPromotion(t, g, dice, password, rolls, checksum)
+			dice.tape = nil
+			return ""
+		}
+		if keys == "" && slices.Contains(g.options, "Rest") {
+			keys = "ry" + strings.Repeat("i", 70) + "re"
+		}
 		if keys == "" && slices.Contains(g.options, "Sell") {
 			// Buy and ready a long sword, splint mail and shield for each fighter.
 			keys = strings.Repeat("b"+strings.Repeat("n", 35)+"b."+strings.Repeat("n", 18)+"b.nnnb.evir.nr.nr.ene", 6) + "e"
@@ -108,6 +121,23 @@ func levelOneCampaign(t *testing.T, password string) {
 		}
 		return "enter"
 	})
+	if password != "shestni" {
+		checkFirstPromotion(t, g, dice, password, rolls, checksum)
+		return
+	}
+	// DOS loaded the rested party at the Slums entrance (seed fc938c64).
+	if len(dice.tape) != (31+28128)*4 || crc32.ChecksumIEEE(dice.tape[31*4:]) != 0x1eee15d9 || g.Mem[0x4abb] != 15 {
+		t.Fatalf("Slums: %d rolls, %d victories", len(dice.tape)/4, g.Mem[0x4abb])
+	}
+	for i, hp := range []int{0, 8, 0, 7, 0, 5} {
+		if p := g.Party[i]; p.HP != hp || p.Dead {
+			t.Errorf("%s: %d HP, dead %v, DOS %d HP", p.Name, p.HP, p.Dead, hp)
+		}
+	}
+}
+
+func checkFirstPromotion(t *testing.T, g *game, dice *recordedDice, password string, rolls int, checksum uint32) {
+	t.Helper()
 	// The DOS recordings begin at (13,1) facing east, after creation,
 	// shopping and 32 moves. The exported party's RNG state was b27394d6.
 	const beforePier = 724

@@ -90,17 +90,16 @@ func (g *game) deploy(b *Battle) {
 		}
 		d := (facing + 2*side) % 4
 		cells := g.placement(side*bx, side*by, d, max(1, (active+1)/2), side == 1)
-		// DOS clears the placement bit even for a fallen party member.
-		// Their square becomes walkable again once deployment is over.
-		var placed [BattleHeight][BattleWidth]bool
+		// The allow bit belongs to a ring-local candidate, not the map cell.
+		// Overlapping rings can reuse a fallen member's unoccupied square.
 		for _, a := range group {
 			if a == nil {
 				continue
 			}
 			pos := image.Pt(-1, -1)
-			for _, p := range cells {
-				if b.fits(a, p) && !placed[p.Y][p.X] {
-					placed[p.Y][p.X] = true
+			for i, p := range cells {
+				if b.fits(a, p) {
+					cells = append(cells[:i], cells[i+1:]...)
 					pos = p
 					break
 				}

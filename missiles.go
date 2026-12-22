@@ -164,14 +164,20 @@ func (s missileShot) hit(a, t *Actor, roll int) bool {
 
 func (b *Battle) shoot(a, t *Actor) bool {
 	s, ok := b.missile(a, t)
-	if !ok {
-		return false
+	if ok {
+		b.volley(a, t, s)
 	}
+	return ok
+}
+
+// A target can fall before the last shot. Quick uses the remainder
+// against another opponent without granting a fresh attack budget.
+func (b *Battle) volley(a, t *Actor, s missileShot) int {
 	a.reveal()
 	b.animate(a, t, s.projectile)
 	if t.helpless() { // helpless: no counted attacks (FUN_3aae_1406)
 		b.hurt(a, t, t.HP+5)
-		return true
+		return 0
 	}
 	damage, used := 0, 0
 	for used < s.shots && damage < t.HP {
@@ -184,7 +190,7 @@ func (b *Battle) shoot(a, t *Actor) bool {
 	if s.ammo >= 0 {
 		a.spendMissiles(s.ammo, used)
 	}
-	return true
+	return s.shots - used
 }
 
 func (a *Actor) spendMissiles(i, used int) {

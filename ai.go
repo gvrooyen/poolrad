@@ -191,6 +191,7 @@ func (b *Battle) quickTurn(a *Actor) {
 		}
 		s := advanceState{last: 8}
 		left := b.attacks(a)
+		shotsLeft := 0
 		for flee && b.Moves >= 2 {
 			if !b.autoStep(a, &s, true) {
 				return
@@ -229,8 +230,15 @@ func (b *Battle) quickTurn(a *Actor) {
 					}
 					b.findTarget(a, 255, true, false)
 				}
-			} else if b.shoot(a, t) {
-				return
+			} else if shot, ok := b.missile(a, t); ok {
+				if shotsLeft > 0 {
+					shot.shots = min(shot.shots, shotsLeft)
+				}
+				shotsLeft = b.volley(a, t, shot)
+				if shotsLeft == 0 {
+					return
+				}
+				b.findTarget(a, 255, true, false)
 			}
 		}
 	}
