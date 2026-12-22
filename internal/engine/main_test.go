@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"testing"
+
+	"pool/internal/assets"
 )
 
 func TestMain(m *testing.M) {
@@ -13,7 +15,7 @@ func TestMain(m *testing.M) {
 		dir = "../../data"
 	}
 	var err error
-	library, err = openStore(dir)
+	library, err = assets.Open(dir)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err, "(set PHLAN_DATA to the DOS installation)")
 		os.Exit(1)

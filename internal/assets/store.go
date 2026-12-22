@@ -1,4 +1,5 @@
-package engine
+// Package assets reads the DOS installation and unpacks its DAX archives.
+package assets
 
 import (
 	"encoding/binary"
@@ -9,10 +10,7 @@ import (
 	"strings"
 )
 
-// The game loop uses one read-only DOS installation. Keep its resource cache
-// separate from World: neither saves nor encounter replays own these bytes.
-var library *Store
-
+// Store indexes one installation. Its archive cache belongs to the game loop.
 type Store struct {
 	Dir      string
 	files    map[string]string
@@ -21,7 +19,9 @@ type Store struct {
 	Terrain  []byte
 }
 
-func openStore(dir string) (*Store, error) {
+// Open checks the startup resources and leaves area-specific archives on disk
+// until the party needs them.
+func Open(dir string) (*Store, error) {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
@@ -52,6 +52,7 @@ func openStore(dir string) (*Store, error) {
 	return s, nil
 }
 
+// ReadFile resolves a DOS filename using the installation's original casing.
 func (s *Store) ReadFile(name string) ([]byte, error) {
 	if actual, ok := s.files[strings.ToLower(name)]; ok {
 		name = actual
@@ -103,7 +104,7 @@ func (s *Store) Record(kind string, block, id int) []byte {
 }
 
 // Each nine-byte directory entry points into the compressed data following
-// the directory. Negative runs repeat one byte; positive runs copy n+1 bytes.
+// the directory, not relative to the start of the file.
 func archive(data []byte) map[int][]byte {
 	le := binary.LittleEndian
 	if len(data) < 2 {
@@ -121,33 +122,43 @@ func archive(data []byte) map[int][]byte {
 		if start < end || stop > len(data) {
 			return nil
 		}
-		out := make([]byte, 0, size)
-		for start < stop {
-			n := int(int8(data[start]))
-			start++
-			if n >= 0 {
-				if start+n >= stop {
-					return nil
-				}
-				out = append(out, data[start:start+n+1]...)
-				start += n + 1
-			} else {
-				if start == stop {
-					return nil
-				}
-				for ; n < 0; n++ {
-					out = append(out, data[start])
-				}
-				start++
-			}
-			if len(out) > size {
-				return nil
-			}
-		}
-		if len(out) != size {
+		out := unpack(data[start:stop], size)
+		if out == nil {
 			return nil
 		}
 		records[int(data[p])] = out
 	}
 	return records
+}
+
+// DAX run lengths are asymmetric: -n repeats the next byte n times,
+// while +n copies n+1 literal bytes. Zero therefore copies one byte.
+func unpack(src []byte, size int) []byte {
+	out := make([]byte, 0, size)
+	for len(src) > 0 {
+		run := int(int8(src[0]))
+		src = src[1:]
+		if run >= 0 {
+			if len(src) < run+1 {
+				return nil
+			}
+			out = append(out, src[:run+1]...)
+			src = src[run+1:]
+		} else {
+			if len(src) == 0 {
+				return nil
+			}
+			for range -run {
+				out = append(out, src[0])
+			}
+			src = src[1:]
+		}
+		if len(out) > size {
+			return nil
+		}
+	}
+	if len(out) != size {
+		return nil
+	}
+	return out
 }

@@ -56,6 +56,9 @@ import (
 	"runtime"
 	"time"
 	"unsafe"
+
+	"pool/internal/assets"
+	"pool/internal/audio"
 )
 
 func interactive(g *game) string {
@@ -101,11 +104,7 @@ func interactive(g *game) string {
 		key := C.event(C.int(wait))
 		switch key {
 		case -4:
-			if speakerMuted {
-				playSound(1)
-			} else {
-				playSound(0)
-			}
+			audio.SetMuted(!audio.Muted())
 		case -2:
 			return "alt-q"
 		case -3:
@@ -162,7 +161,7 @@ func Run(dataDir string, seed int64, squarePixels bool) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	var err error
-	library, err = openStore(dataDir)
+	library, err = assets.Open(dataDir)
 	if err != nil {
 		return fmt.Errorf("game data: %w (use -data to select your DOS installation)", err)
 	}
@@ -176,8 +175,8 @@ func Run(dataDir string, seed int64, squarePixels bool) error {
 		return fmt.Errorf("open display: %s", C.GoString(C.SDL_GetError()))
 	}
 	defer C.SDL_Quit()
-	if openSound() {
-		defer closeSound()
+	if audio.Open() {
+		defer audio.Close()
 	}
 	g.play()
 	return nil

@@ -4,6 +4,8 @@ import (
 	"encoding/binary"
 	"fmt"
 	"image"
+
+	"pool/internal/audio"
 )
 
 type Actor struct {
@@ -462,14 +464,14 @@ func (b *Battle) hurt(a, t *Actor, damage int) {
 
 func (b *Battle) applyDamage(a, t *Actor, damage int, fireOrAcid bool) {
 	if damage == 0 {
-		playSound(9)
+		audio.Play(audio.Miss)
 		b.Log = a.Name + "\nattacks\n" + t.Name + "\nand misses"
 		if b.show != nil {
 			b.show("result")
 		}
 		return
 	}
-	playSound(7)
+	audio.Play(audio.Impact)
 	if t.Traits[101] && !t.Traits[98] && t.regenDelay == 0 {
 		t.regenDelay = 3
 	}

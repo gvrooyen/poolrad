@@ -4,6 +4,8 @@ import (
 	"image"
 	"image/color"
 	"slices"
+
+	"pool/internal/audio"
 )
 
 // Positions use thirds of a tile, the DOS projectile step (eight pixels).
@@ -55,9 +57,9 @@ func (b *Battle) animate(a, t *Actor, projectile int) {
 	b.show("swing")
 	if projectile >= 0 {
 		if projectile == 0 {
-			playSound(6)
+			audio.Play(audio.Arrow)
 		} else if projectile != 5 {
-			playSound(12)
+			audio.Play(audio.Projectile)
 		}
 		n := 3 * max(absInt(dx), absInt(dy))
 		for i := 1; i <= n; i++ {
@@ -76,7 +78,7 @@ func (b *Battle) effect(t *Actor, id int) {
 	b.pose.point = image.Pt(t.X*3, t.Y*3)
 	if id == 11 {
 		b.pose.fallen = t
-		playSound(5)
+		audio.Play(audio.Fall)
 	}
 	for frame := range 4 {
 		b.pose.sprite = combatSprite(id, frame, 0)

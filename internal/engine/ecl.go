@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"pool/internal/audio"
 )
 
 // ECL uses word variables and a byte-addressed, writable script in one address space.
@@ -422,7 +424,7 @@ func (g *game) run(vector int) {
 		case 0x2d:
 			switch a.addr {
 			case 0xba03:
-				playSound(11)
+				audio.Play(audio.Fireball)
 			case 0xc01e:
 				g.advance(true)
 			case 0x2c90:

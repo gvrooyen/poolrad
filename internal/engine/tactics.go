@@ -3,6 +3,8 @@ package engine
 import (
 	"fmt"
 	"image"
+
+	"pool/internal/audio"
 )
 
 var directions = map[string]image.Point{
@@ -46,7 +48,7 @@ func (b *Battle) step(a *Actor, p image.Point) bool {
 	a.X, a.Y = p.X, p.Y
 	b.Log = fmt.Sprintf("%s moves. Move left = %d", a.Name, b.Moves/2)
 	if b.show != nil {
-		playSound(10)
+		audio.Play(audio.Footstep)
 		b.show("step")
 	}
 	for _, t := range b.opponents(a, 1, false) {

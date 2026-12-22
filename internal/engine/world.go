@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"pool/internal/audio"
 )
 
 const (
@@ -145,7 +147,7 @@ func (g *game) advance(force bool) {
 	_, pass := g.wall(x, y, d)
 	if !force {
 		if pass == 0 {
-			playSound(7)
+			audio.Play(audio.Impact)
 			g.text = "The way is blocked."
 			return
 		}
@@ -167,7 +169,7 @@ func (g *game) advance(force bool) {
 			if choice == 2 {
 				caster.spendSpell(31) // Knock passes through without changing the lock.
 			} else if !g.unlock(pass, choice == 1) {
-				playSound(7)
+				audio.Play(audio.Impact)
 				g.text = "The lock holds."
 				return
 			} else {
@@ -186,7 +188,7 @@ func (g *game) advance(force bool) {
 	if force { // ECL relocates the party as part of the current step.
 		return
 	}
-	playSound(10)
+	audio.Play(audio.Footstep)
 	if g.Mem[0x6dca]&1 != 0 {
 		g.advanceTime(10)
 	} else {
@@ -416,7 +418,7 @@ func (g *game) action(k string) {
 	switch k {
 	case "left", "right", "down":
 		if k != "down" {
-			playSound(10)
+			audio.Play(audio.Footstep)
 		}
 		g.Mem[direction] = (g.Mem[direction] + map[string]uint16{"left": 3, "right": 1, "down": 2}[k]) & 3
 		g.clearArt()

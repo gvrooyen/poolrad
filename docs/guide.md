@@ -63,9 +63,15 @@ Walking away from an adjacent enemy can provoke an attack. Guard lets a characte
 
 ## Change the rules
 
-Start with `ecl.go` for script instructions, `encounter.go` for encounter choices and `world.go` for exploration and persistent state. Change combat in `combat.go`, equipment in `equipment.go`, and town services in `town.go`. Re-run `go run ./cmd/poolrad` after editing.
+The [command](../cmd/poolrad/main.go) parses the launch options and starts [the engine](../internal/engine). The engine owns the game loop, rules and screens. Start with `ecl.go` for script instructions, `encounter.go` for encounter choices and `world.go` for exploration and persistent state. Combat, equipment and town services live in `combat.go`, `equipment.go` and `town.go`.
 
-`assets.go` reads the archives. `screen.go` draws interface text from the original 8×8 glyphs in `8x8d1.dax`, record 201. No installed font is needed.
+Three packages work independently of the rules:
+
+- [assets](../internal/assets) finds DOS files, unpacks DAX records and reads the wilderness map.
+- [graphics](../internal/graphics) decodes EGA images and animation frames. The engine’s `view.go` assembles the scene and `screen.go` draws text from `8x8d1.dax`, record 201. No installed font is needed.
+- [audio](../internal/audio) synthesizes the PC speaker effects and sends them to SDL.
+
+Run `go run ./cmd/poolrad` after editing. You can build the binary without any DOS files using `go build ./cmd/poolrad`. To run the engine tests or demo with an external installation, set `PHLAN_DATA` to its absolute path.
 
 ## Replay the opening quests
 
@@ -76,7 +82,7 @@ go test -count=1 ./...
 sh scripts/demo.sh highlights.mp4
 ```
 
-The second command requires FFmpeg with libx264 and a new output filename. It records `TestJourney` using a fixed random seed and keyboard inputs, then cuts the footage to highlights. The replay accepts the commissions and wins one battle each in the Slums and Sokal Keep. It does not finish either quest. If you change the pacing or encounters, check the input sequence in `journey_test.go` and the frame numbers in `demo.sh`.
+The second command requires FFmpeg with libx264 and a new output filename. It records `TestJourney` using a fixed random seed and keyboard inputs, then cuts the footage to highlights. The replay accepts the commissions, fights in the Slums and at Sokal Keep, and prepares spells in camp. It does not finish either quest. If you change the pacing or encounters, check the input sequence in `internal/engine/journey_test.go` and the frame numbers in `scripts/demo.sh`.
 
 ## Limits and credits
 

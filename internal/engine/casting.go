@@ -3,6 +3,8 @@ package engine
 import (
 	"fmt"
 	"slices"
+
+	"pool/internal/audio"
 )
 
 func (b *Battle) validSpellTarget(a, t *Actor, id int) bool {
@@ -212,11 +214,11 @@ func (b *Battle) resolveTargets(a, center *Actor, id int, targets []*Actor) {
 				projectile = 5
 				switch id {
 				case 47:
-					playSound(11)
+					audio.Play(audio.Fireball)
 				case 51:
-					playSound(8)
+					audio.Play(audio.Lightning)
 				default:
-					playSound(2)
+					audio.Play(audio.Cast)
 				}
 			}
 		}
@@ -338,7 +340,7 @@ func (b *Battle) spellDamage(a, t *Actor, id, damage int) {
 	}
 	b.applyDamage(a, t, damage, id == 9 || id == 47)
 	if t.HP > 0 {
-		playSound(3)
+		audio.Play(audio.SpellHit)
 		b.effect(t, 9)
 	}
 }

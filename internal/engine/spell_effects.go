@@ -1,6 +1,10 @@
 package engine
 
-import "fmt"
+import (
+	"fmt"
+
+	"pool/internal/audio"
+)
 
 func (b *Battle) applyMagic(a, t *Actor, id, level int) {
 	s := spells[id]
@@ -129,6 +133,6 @@ func (b *Battle) applyMagic(a, t *Actor, id, level int) {
 		return
 	}
 	t.Effects[id] = e
-	playSound(4)
+	audio.Play(audio.Enchantment)
 	b.effect(t, 9)
 }

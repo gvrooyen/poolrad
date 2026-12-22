@@ -7,17 +7,19 @@ import (
 	"image/draw"
 	"strings"
 
+	"pool/internal/graphics"
+
 	xdraw "golang.org/x/image/draw"
 )
 
 var (
-	night   = egaPalette[0]
-	magenta = egaPalette[13]
-	green   = egaPalette[10]
-	aqua    = egaPalette[11]
-	red     = egaPalette[12]
-	gold    = egaPalette[14]
-	white   = egaPalette[15]
+	night   = graphics.Palette[0]
+	magenta = graphics.Palette[13]
+	green   = graphics.Palette[10]
+	aqua    = graphics.Palette[11]
+	red     = graphics.Palette[12]
+	gold    = graphics.Palette[14]
+	white   = graphics.Palette[15]
 )
 
 type canvas struct{ *image.RGBA }

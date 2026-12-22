@@ -1,6 +1,10 @@
 package engine
 
-import "slices"
+import (
+	"slices"
+
+	"pool/internal/audio"
+)
 
 // A fight can interrupt an ECL subroutine, a duel, or a night's rest. Save
 // the world before that exploration command and the inputs since then. This
@@ -75,11 +79,16 @@ func (g *game) replayCombat() {
 	g.enemies, g.stock, g.coins = copyActors(r.Enemies), slices.Clone(r.Stock), r.Coins
 	g.checkpoint(r.Command)
 	g.replaying = true
-	show, muted := g.show, speakerMuted
-	speakerMuted = true
+	show, muted := g.show, audio.Muted()
+	audio.SetMuted(true)
+	// Restore control before the first live prompt, or on an invalid replay.
+	resume := func() {
+		g.show, g.replaying = show, false
+		audio.SetMuted(muted)
+	}
 	defer func() {
 		if g.replaying {
-			g.show, speakerMuted, g.replaying = show, muted, false
+			resume()
 		}
 	}()
 	inputs := r.Inputs
@@ -95,7 +104,7 @@ func (g *game) replayCombat() {
 		if !g.combatPrompt() || g.mode != r.Prompt || seed != r.End {
 			panic("combat prompt changed")
 		}
-		g.show, speakerMuted, g.replaying = show, muted, false
+		resume()
 		return show(g)
 	}
 	g.action(r.Command)

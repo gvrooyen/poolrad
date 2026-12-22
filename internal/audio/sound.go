@@ -1,4 +1,5 @@
-package engine
+// Package audio synthesizes the DOS PC speaker effects and queues them in SDL.
+package audio
 
 /*
 #cgo pkg-config: sdl2
@@ -16,11 +17,26 @@ const (
 	soundTick   = 5041 // PIT channel 0 clocks per driver interrupt
 )
 
-// Like the display, the speaker belongs to the game loop. SDL_Quit closes it.
+// Keep the DOS sequence numbers so the driver tables and recordings line up.
+const (
+	Cast        = 2
+	SpellHit    = 3
+	Enchantment = 4
+	Fall        = 5
+	Arrow       = 6
+	Impact      = 7
+	Lightning   = 8
+	Miss        = 9
+	Footstep    = 10
+	Fireball    = 11
+	Projectile  = 12
+)
+
 var speaker C.SDL_AudioDeviceID
 var speakerMuted bool
 
-func openSound() bool {
+// Open returns false when the game should continue without sound.
+func Open() bool {
 	if speaker != 0 {
 		return true
 	}
@@ -37,7 +53,8 @@ func openSound() bool {
 	return true
 }
 
-func closeSound() {
+// Close releases the speaker before the display shuts down SDL.
+func Close() {
 	if speaker != 0 {
 		C.SDL_CloseAudioDevice(speaker)
 		C.SDL_QuitSubSystem(C.SDL_INIT_AUDIO)
@@ -55,18 +72,19 @@ func queuedSoundBytes() int {
 	return int(C.SDL_GetQueuedAudioSize(speaker))
 }
 
-func playSound(id int) {
-	switch id {
-	case 0, 255:
+// Muted reports whether the player disabled sound or a replay is in progress.
+func Muted() bool { return speakerMuted }
+
+// SetMuted also cuts off any effect still playing.
+func SetMuted(muted bool) {
+	speakerMuted = muted
+	if muted {
 		stopSound()
-		if id == 0 {
-			speakerMuted = true
-		}
-		return
-	case 1:
-		speakerMuted = false
-		return
 	}
+}
+
+// Play replaces the current effect, just as a single physical speaker would.
+func Play(id int) {
 	if speaker == 0 || speakerMuted {
 		return
 	}
@@ -74,13 +92,12 @@ func playSound(id int) {
 	if len(ticks) == 0 {
 		return
 	}
-	// Transient calls stop after about two BIOS ticks. 9 and 10 already
-	// finish sooner; 11 also has a resident (full-length) spell call.
-	if id == 7 {
+	// DOS cuts off the impact sequence after about two BIOS ticks.
+	if id == Impact {
 		ticks = ticks[:20]
 	}
 	pcm := speakerPCM(ticks)
-	stopSound() // one physical speaker, no mixing; SDL copies the samples
+	stopSound()
 	C.SDL_QueueAudio(speaker, unsafe.Pointer(&pcm[0]), C.Uint32(len(pcm)*2))
 }
 
@@ -121,7 +138,7 @@ func soundDivisors(id int) []int {
 		}
 	}
 	switch id {
-	case 2:
+	case Cast:
 		wave = speakerSine[:]
 		base, increment, depth = 5000, 78, 500
 		for range 40 {
@@ -130,24 +147,24 @@ func soundDivisors(id int) []int {
 			run(2, 0)
 			run(1, 500)
 		}
-	case 3:
+	case SpellHit:
 		base, increment, depth = 4300, 411, 1600
 		run(30, 10)
 		base, depth = 1300, 900
 		run(5, 80)
-	case 4:
+	case Enchantment:
 		base = 6523
 		for range 10 {
 			run(20, -45)
 			run(1, 500)
 		}
-	case 5:
+	case Fall:
 		base, increment, depth = 12000, 16, 10000
 		for range 44 {
 			run(2, -3600)
 			run(2, 3720)
 		}
-	case 6:
+	case Arrow:
 		base = 6200
 		for range 5 {
 			run(6, 0)
@@ -156,25 +173,25 @@ func soundDivisors(id int) []int {
 				run(1, 900)
 			}
 		}
-	case 7:
+	case Impact:
 		base, increment, depth = 6000, 16, 2600
 		run(30, -160)
 		run(35, 70)
-	case 8:
+	case Lightning:
 		base = 16308
 		for range 30 {
 			run(12, -452)
 			run(8, 631)
 		}
-	case 9:
+	case Miss:
 		base = 4000
 		run(5, 0)
 		base = 1000
 		run(4, 0)
-	case 10:
+	case Footstep:
 		base, increment, depth = 14000, 123, 6000
 		run(8, 200)
-	case 11:
+	case Fireball:
 		base, increment, depth = 30000, 16, 10000
 		run(28, 0)
 		silent = true
@@ -182,7 +199,7 @@ func soundDivisors(id int) []int {
 		silent = false
 		base, depth = 4100, 2200
 		run(300, 16)
-	case 12:
+	case Projectile:
 		wave = speakerSine[:]
 		base, increment, depth = 3300, 256, 1000
 		run(30, -20)

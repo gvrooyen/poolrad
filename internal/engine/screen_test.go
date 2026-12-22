@@ -3,6 +3,8 @@ package engine
 import (
 	"image/color"
 	"testing"
+
+	"pool/internal/graphics"
 )
 
 func TestCombatPaletteAndCommands(t *testing.T) {
@@ -17,7 +19,7 @@ func TestCombatPaletteAndCommands(t *testing.T) {
 	for _, p := range []struct {
 		x, y int
 		want color.Color
-	}{{40, 40, egaPalette[8]}, {168, 461, white}, {168 + 16, 461, green}} {
+	}{{40, 40, graphics.Palette[8]}, {168, 461, white}, {168 + 16, 461, green}} {
 		if got := img.At(p.x, p.y); got != p.want {
 			t.Errorf("pixel %d,%d: got %v want %v", p.x, p.y, got, p.want)
 		}

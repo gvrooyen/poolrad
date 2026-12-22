@@ -3,33 +3,12 @@ package engine
 import (
 	"encoding/binary"
 	"image"
-	"image/color"
+
+	"pool/internal/graphics"
 )
 
-var egaPalette = color.Palette{
-	color.RGBA{0, 0, 0, 255}, color.RGBA{0, 0, 170, 255},
-	color.RGBA{0, 170, 0, 255}, color.RGBA{0, 170, 170, 255},
-	color.RGBA{170, 0, 0, 255}, color.RGBA{170, 0, 170, 255},
-	color.RGBA{170, 85, 0, 255}, color.RGBA{170, 170, 170, 255},
-	color.RGBA{85, 85, 85, 255}, color.RGBA{85, 85, 255, 255},
-	color.RGBA{85, 255, 85, 255}, color.RGBA{85, 255, 255, 255},
-	color.RGBA{255, 85, 85, 255}, color.RGBA{255, 85, 255, 255},
-	color.RGBA{255, 255, 85, 255}, color.RGBA{255, 255, 255, 255},
-}
-
-// imageBlock splits off a complete packed EGA image block (graphics.md,
-// FUN_1464_0111). Width is stored in cells; height is already in pixels.
-func imageBlock(data []byte) (w, h int, pixels, rest []byte) {
-	if len(data) < 17 {
-		return
-	}
-	h = int(binary.LittleEndian.Uint16(data))
-	w = 8 * int(binary.LittleEndian.Uint16(data[2:]))
-	n := int64(w/2) * int64(h) * int64(data[8])
-	if n == 0 || n > int64(len(data)-17) {
-		return 0, 0, nil, nil
-	}
-	return w, h, data[17 : 17+n], data[17+n:]
+func picture(kind string, block, id, frame int) image.Image {
+	return graphics.Decode(library.Record(kind, block, id), kind, id, frame)
 }
 
 // Only advance visible PIC records. SPRIT frames encode distance, not time.
@@ -46,61 +25,9 @@ func (g *game) pictureTimer() (frames, milliseconds int) {
 		if i == g.picFrame {
 			return frames, max(1, int(binary.LittleEndian.Uint32(d))) * 100
 		}
-		_, _, _, d = imageBlock(d[4:])
+		_, _, _, d = graphics.Block(d[4:])
 	}
 	return 0, -1
-}
-
-// picture returns a zero-based PIC frame or static record sub-image.
-func picture(kind string, block, id, frame int) image.Image {
-	data := library.Record(kind, block, id)
-	animated := kind == "pic" || kind == "sprit" || kind == "final" && (id == 2 || id == 7 || id == 8)
-	if frame < 0 || len(data) == 0 {
-		return nil
-	}
-	if animated {
-		if frame >= int(data[0]) {
-			return nil
-		}
-		data = data[1:]
-	}
-	var base []byte
-	for i := 0; ; i++ {
-		if animated {
-			if len(data) < 4 {
-				return nil
-			}
-			data = data[4:] // delay in tenths of a second
-		}
-		w, h, pixels, rest := imageBlock(data)
-		if pixels == nil {
-			return nil
-		}
-		size := w * h / 2
-		if !animated {
-			if frame >= len(pixels)/size {
-				return nil
-			}
-			pixels = pixels[frame*size:]
-		} else if i < frame {
-			if i == 0 && kind != "sprit" {
-				base = pixels[:size]
-			}
-			data = rest
-			continue
-		}
-		if base != nil && len(base) != size {
-			return nil
-		}
-		out := image.NewPaletted(image.Rect(0, 0, w, h), egaPalette)
-		for j, b := range pixels[:size] {
-			if base != nil {
-				b ^= base[j] // FUN_5523_00a2: always relative to frame zero
-			}
-			out.Pix[2*j], out.Pix[2*j+1] = b>>4, b&15
-		}
-		return out
-	}
 }
 
 type wallArt struct {
@@ -113,7 +40,7 @@ type wallArt struct {
 func loadWallArt(block int, walls [3]int) *wallArt {
 	art := new(wallArt)
 	bank := func(file, id, start, count int) {
-		w, h, pixels, _ := imageBlock(library.Record("8x8d", file, id))
+		w, h, pixels, _ := graphics.Block(library.Record("8x8d", file, id))
 		if w != 8 || h != 8 {
 			return
 		}
@@ -203,7 +130,7 @@ func (g *game) view(x, y, f int) image.Image {
 	case 6:
 		ground = 1
 	}
-	dst := image.NewPaletted(image.Rect(0, 0, 88, 88), egaPalette)
+	dst := image.NewPaletted(image.Rect(0, 0, 88, 88), graphics.Palette)
 	for i := range dst.Pix {
 		switch row := i / dst.Stride; {
 		case row < 43:

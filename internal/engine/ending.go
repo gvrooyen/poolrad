@@ -3,6 +3,8 @@ package engine
 import (
 	"encoding/binary"
 	"image"
+
+	"pool/internal/graphics"
 )
 
 type endingScene struct {
@@ -35,7 +37,7 @@ func (g *game) finale() {
 				if g.key("ending") == "enter" {
 					return
 				}
-				_, _, _, rest = imageBlock(rest[4:])
+				_, _, _, rest = graphics.Block(rest[4:])
 			}
 		}
 	}

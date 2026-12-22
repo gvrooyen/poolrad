@@ -1,4 +1,4 @@
-package engine
+package audio
 
 import (
 	"encoding/binary"
@@ -47,21 +47,21 @@ func TestSpeakerPCM(t *testing.T) {
 }
 
 func TestSoundQueue(t *testing.T) {
-	playSound(8) // safe even before SDL initialization
+	Play(8) // safe even before SDL initialization
 	stopSound()
 	t.Setenv("SDL_AUDIODRIVER", "dummy")
-	if !openSound() {
+	if !Open() {
 		t.Fatal("cannot open dummy audio device")
 	}
-	defer closeSound()
-	defer playSound(1)
-	playSound(0)
-	playSound(8)
+	defer Close()
+	defer SetMuted(false)
+	SetMuted(true)
+	Play(8)
 	if queuedSoundBytes() != 0 {
 		t.Fatal("muted effect was queued")
 	}
-	playSound(1)
-	playSound(8)
+	SetMuted(false)
+	Play(8)
 	initial := queuedSoundBytes()
 	if initial == 0 {
 		t.Fatal("no samples queued")
@@ -73,11 +73,11 @@ func TestSoundQueue(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	playSound(7)
+	Play(7)
 	if queuedSoundBytes() > (20*5041*48000/1193182)*2 {
 		t.Fatal("transient effect did not replace previous queue")
 	}
-	playSound(255)
+	SetMuted(true)
 	if queuedSoundBytes() != 0 {
 		t.Fatal("stop did not clear queue")
 	}
