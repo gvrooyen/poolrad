@@ -14,6 +14,35 @@ func TestGiantPatrolTargetOrder(t *testing.T) {
 	}
 }
 
+func TestEttinBehindWall(t *testing.T) {
+	// At Stojanow Gate Bart can see the ettin's upper square but
+	// the lower square, one half-step nearer, is behind a wall.
+	bart := &Actor{HP: 63, X: 24, Y: 11}
+	b, ettin := missileBattle(bart)
+	ettin.X, ettin.Y, ettin.Size = 21, 8, 2
+	mage := &Actor{HP: 18, Enemy: true, X: 23, Y: 7}
+	b.Actors = append(b.Actors, mage)
+	b.field[10][22] = 6
+	if got := b.opponents(bart, 4, false); len(got) != 2 || got[0] != mage {
+		t.Fatal("visible cells tie at cost nine, north sorts before northwest")
+	}
+	if got := b.opponents(bart, 4, true); len(got) != 2 || got[0] != ettin {
+		t.Fatal("ignoring terrain puts the ettin first")
+	}
+}
+
+func TestMirrorImageWeaponHit(t *testing.T) {
+	a := party()[0]
+	b, mage := missileBattle(a)
+	r := &recordedDice{state: 42}
+	b.rng = r
+	mage.Effects[32] = enchantment{Minutes: 5, Images: 2}
+	b.weaponHit(a, mage, 9, false)
+	if len(r.tape) != 4 || r.tape[2] != 3 || mage.HP != 91 || mage.Effects[32].Images != 2 {
+		t.Fatalf("expected a d3 and an unimpeded hit, got %x, %d HP, %d images", r.tape, mage.HP, mage.Effects[32].Images)
+	}
+}
+
 func TestAITargetRetention(t *testing.T) {
 	a := &Actor{HP: 10}
 	b, far := missileBattle(a)

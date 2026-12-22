@@ -133,6 +133,11 @@ func (b *Battle) breathBolt(a, t *Actor) {
 // defences before applying a successful hit's secondary effects.
 func (b *Battle) weaponHit(a, t *Actor, damage int, ranged bool) {
 	damage = a.weaponDamage(damage)
+	// Mirror Image rolls even on a weapon hit. Only targeted spells
+	// can consume an image or prevent the damage.
+	if t.active(32) {
+		b.roll(1, 1+t.Effects[32].Images)
+	}
 	i, w := a.readyWeapon()
 	var it Item
 	if i >= 0 {

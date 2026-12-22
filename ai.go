@@ -44,12 +44,20 @@ func (b *Battle) opponents(a *Actor, reach int, ignoreTerrain bool) []*Actor {
 		if t.ran || t.HP <= 0 || cost/2 > reach {
 			continue
 		}
-		if ignoreTerrain || b.field.visible(a, t) {
-			// Use the same pair of footprint cells for cost and direction.
-			r, s := a.footprint(), t.footprint()
-			origin := Actor{X: max(a.X, min(t.X, r.Max.X-1)), Y: max(a.Y, min(t.Y, r.Max.Y-1))}
-			target := Actor{X: max(t.X, min(a.X, s.Max.X-1)), Y: max(t.Y, min(a.Y, s.Max.Y-1))}
-			scan = append(scan, sight{t, cost, toward(&origin, &target)})
+		// A wall can hide the nearest cell of an otherwise visible giant.
+		best := sight{actor: t, cost: 2*reach + 2}
+		for q := range cellsOf(t.footprint()) {
+			for p := range cellsOf(a.footprint()) {
+				dx, dy := absInt(p.X-q.X), absInt(p.Y-q.Y)
+				d := 2*max(dx, dy) + min(dx, dy)
+				if d < best.cost && (ignoreTerrain || b.field.clearLine(p, q)) {
+					best.cost = d
+					best.dir = toward(&Actor{X: p.X, Y: p.Y}, &Actor{X: q.X, Y: q.Y})
+				}
+			}
+		}
+		if best.cost/2 <= reach {
+			scan = append(scan, best)
 		}
 	}
 	var list []*Actor

@@ -311,9 +311,9 @@ func (b *Battle) spellDamage(a, t *Actor, id, damage int) {
 		b.Log = "Shield blocks Magic Missile"
 		return
 	}
-	if id != 47 && id != 51 && t.active(32) {
+	if t.active(32) {
 		e := &t.Effects[32]
-		if b.roll(1, 1+e.Images) > 1 {
+		if b.roll(1, 1+e.Images) > 1 && id != 47 && id != 51 {
 			e.Images--
 			if e.Images == 0 {
 				t.removeMagic(32)
