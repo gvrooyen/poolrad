@@ -27,11 +27,13 @@ Start a new adventure if your Go save predates the spellbook system. Those saves
 | V, E | View the selected character, encamp |
 | N, I, J in View | Next character, inventory, quest journal |
 | Up, Down, R in inventory | Select an item and ready or unready it |
-| F2, F3 | Save or load Go slots A–J during exploration |
+| F2, F3 | Save or load Go slots A–J during exploration or combat |
 | F4 | Export a new DOS save during exploration |
 | F5, F9 | Replace or restore the quicksave `phlan.gob` |
 | Ctrl-S | Toggle sound |
 | Esc | Quit without saving |
+
+F2, F3, F5 and F9 work whenever combat waits for your input, including Move, Aim, spell selection and inventory. During Quick, press Space to regain control first. Load a combat save from the title screen or while playing. The game silently replays the encounter from the preceding exploration command, using the saved random state and inputs to return to the same prompt. Changes to the rules or game data can invalidate combat saves, so keep a separate exploration save before upgrading.
 
 ## Transfer a saved game
 

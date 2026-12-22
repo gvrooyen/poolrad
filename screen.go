@@ -360,6 +360,10 @@ func (g *game) render() *image.RGBA {
 		}
 	}
 	g.commands(c)
+	if g.notice != "" {
+		c.box(0, 368, 640, 16, night)
+		c.glyphs(0, 368, 2, white, g.notice[:min(40, len(g.notice))])
+	}
 	// DOS toggles EGA registers 0 and 8 for the whole combat screen.
 	if g.fight != nil && !g.fight.Won && g.sheet == nil {
 		for i := 0; i < len(c.Pix); i += 4 {

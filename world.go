@@ -24,6 +24,7 @@ type World struct {
 	Party          []*Actor
 	Money          [7]int
 	Loot           []Item
+	Combat         *combatReplay
 }
 
 type diceSource interface{ Intn(int) int }
@@ -54,6 +55,9 @@ type game struct {
 	pic, head, sprite        int
 	enemies                  []*Actor
 	fight                    *Battle
+	origin                   *World
+	replaying, inSlots       bool
+	notice                   string
 	ending                   *endingScene
 	sheet                    *characterSheet
 	speed                    int
@@ -207,7 +211,6 @@ func (g *game) move() {
 	}
 	g.arrival()
 }
-func (g *game) key(mode string) string { g.mode = mode; return g.show(g) }
 func (g *game) choose(options ...string) int {
 	g.options = options
 	defer func() { g.options = nil; g.focus = 0 }()
@@ -252,12 +255,20 @@ func (g *game) say(s string) {
 }
 
 func (g *game) save(file string) error {
+	w := &g.World
+	if g.fight != nil {
+		if g.origin == nil {
+			return fmt.Errorf("no encounter checkpoint")
+		}
+		w = g.origin
+		w.Combat.End = *g.rng.(*dosRandom)
+	}
 	f, err := os.CreateTemp(filepath.Dir(file), ".phlan-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(f.Name())
-	err = gob.NewEncoder(f).Encode(g.World)
+	err = gob.NewEncoder(f).Encode(w)
 	closeErr := f.Close()
 	if err != nil {
 		return err
@@ -282,6 +293,9 @@ func (g *game) restore(file string) error {
 		return fmt.Errorf("invalid save")
 	}
 	for i, a := range w.Party {
+		if a == nil {
+			return fmt.Errorf("invalid party")
+		}
 		if a.Levels == [8]int{} && a.Class < 8 {
 			a.Levels[a.Class] = a.Level
 			if i < len(g.Party) && g.Party[i].Name == a.Name {
@@ -289,11 +303,21 @@ func (g *game) restore(file string) error {
 			}
 		}
 	}
+	if w.Combat != nil && !validReplay(&w) {
+		return fmt.Errorf("incompatible combat save")
+	}
+	if g.fight != nil {
+		// Leave the old ECL and combat stacks before replacing their world.
+		panic(loadWorld{&w})
+	}
 	g.resume(w)
 	return nil
 }
 func (g *game) resume(w World) {
 	g.World = w
+	g.fight, g.origin, g.sheet = nil, nil, nil
+	g.ended, g.looking, g.printing = false, false, false
+	g.options, g.focus = nil, 0
 	g.changed = false
 	g.restSteps = 0
 	g.text = ""
@@ -339,80 +363,102 @@ func (g *game) play() {
 		break
 	}
 	for !g.ended {
-		k := g.key("explore")
-		g.text = ""
-		if g.outside() {
-			if d, ok := map[string]uint16{"up": 0, "right": 1, "down": 2, "left": 3}[k]; ok {
-				g.Mem[direction] = d
-				g.run(0)
-				if !g.changed && !g.ended {
-					x, y := g.Mem[0x49c3], g.Mem[0x49c4]
-					if g.Mem[0x6dc9] < 255 {
-						g.travel()
-					}
-					g.Mem[0x6dc9] = 0
-					if x != g.Mem[0x49c3] || y != g.Mem[0x49c4] {
-						g.advanceTime(720)
-					}
-					g.run(1)
-				}
-				g.arrival()
-				continue
-			}
-		}
-		switch k {
-		case "left", "right", "down":
-			if k != "down" {
-				playSound(10)
-			}
-			g.Mem[direction] = (g.Mem[direction] + map[string]uint16{"left": 3, "right": 1, "down": 2}[k]) & 3
-			g.clearArt()
-		case "up":
-			g.move()
-		case "a":
-			if g.Mem[0x49fb] == 0 {
-				g.overhead = !g.overhead
-			} else {
-				g.text = "Not here."
-			}
-		case "s":
-			g.Mem[0x6dca] ^= 1
-		case "c":
-			g.campCast()
-		case "l":
-			g.advanceTime(10)
-			s := g.Mem[0x6dca]
-			g.looking = s&1 == 0
-			g.Mem[0x6dca] = 1
-			g.run(1)
-			g.Mem[0x6dca] = s
-			g.looking = false
-			g.arrival()
-		case "v":
-			g.inspect()
-		case "e":
-			g.camp()
-			g.arrival()
-		case "f2":
-			g.slotMenu("Save")
-		case "f3":
-			g.slotMenu("Load")
-		case "f4":
-			g.slotMenu("Export")
-		case "f5":
-			g.text = "Game saved."
-			if e := g.save("phlan.gob"); e != nil {
-				g.text = e.Error()
-			}
-		case "f9":
-			if e := g.restore("phlan.gob"); e != nil {
-				g.text = e.Error()
-			} else {
-				g.text = "Game restored."
-			}
-		}
+		g.explore()
 	}
 	g.key("end")
+}
+
+func (g *game) explore() {
+	defer func() {
+		if v := recover(); v != nil {
+			loaded, ok := v.(loadWorld)
+			if !ok {
+				panic(v)
+			}
+			g.resume(*loaded.world)
+		}
+	}()
+	if g.Combat != nil {
+		g.replayCombat()
+		return
+	}
+	k := g.key("explore")
+	g.checkpoint(k)
+	g.action(k)
+}
+
+func (g *game) action(k string) {
+	g.text = ""
+	if g.outside() {
+		if d, ok := map[string]uint16{"up": 0, "right": 1, "down": 2, "left": 3}[k]; ok {
+			g.Mem[direction] = d
+			g.run(0)
+			if !g.changed && !g.ended {
+				x, y := g.Mem[0x49c3], g.Mem[0x49c4]
+				if g.Mem[0x6dc9] < 255 {
+					g.travel()
+				}
+				g.Mem[0x6dc9] = 0
+				if x != g.Mem[0x49c3] || y != g.Mem[0x49c4] {
+					g.advanceTime(720)
+				}
+				g.run(1)
+			}
+			g.arrival()
+			return
+		}
+	}
+	switch k {
+	case "left", "right", "down":
+		if k != "down" {
+			playSound(10)
+		}
+		g.Mem[direction] = (g.Mem[direction] + map[string]uint16{"left": 3, "right": 1, "down": 2}[k]) & 3
+		g.clearArt()
+	case "up":
+		g.move()
+	case "a":
+		if g.Mem[0x49fb] == 0 {
+			g.overhead = !g.overhead
+		} else {
+			g.text = "Not here."
+		}
+	case "s":
+		g.Mem[0x6dca] ^= 1
+	case "c":
+		g.campCast()
+	case "l":
+		g.advanceTime(10)
+		s := g.Mem[0x6dca]
+		g.looking = s&1 == 0
+		g.Mem[0x6dca] = 1
+		g.run(1)
+		g.Mem[0x6dca] = s
+		g.looking = false
+		g.arrival()
+	case "v":
+		g.inspect()
+	case "e":
+		g.camp()
+		g.arrival()
+	case "f2":
+		g.slotMenu("Save")
+	case "f3":
+		g.slotMenu("Load")
+	case "f4":
+		g.slotMenu("Export")
+	case "f5":
+		g.text = "Game saved."
+		if e := g.save("phlan.gob"); e != nil {
+			g.text = e.Error()
+		}
+	case "f9":
+		if e := g.restore("phlan.gob"); e != nil {
+			g.text = e.Error()
+		} else {
+			g.text = "Game restored."
+		}
+	}
 }
 
 func (g *game) inspect() {

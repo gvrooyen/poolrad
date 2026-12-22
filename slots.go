@@ -7,6 +7,14 @@ import (
 )
 
 func (g *game) slotMenu(action string) bool {
+	if g.replaying {
+		return false // a camp save before an ambush has no gameplay effect
+	}
+	sheet, options, focus, text := g.sheet, g.options, g.focus, g.text
+	g.inSlots, g.options, g.focus = true, nil, 0
+	defer func() {
+		g.inSlots, g.sheet, g.options, g.focus, g.text = false, sheet, options, focus, text
+	}()
 	s := &characterSheet{title: action + " game", list: make([]string, 10), plain: true}
 	files, _ := os.ReadDir(".")
 	names := map[string]bool{}
@@ -33,7 +41,6 @@ func (g *game) slotMenu(action string) bool {
 		s.list[i] = fmt.Sprintf("%c    %s", letter, status)
 	}
 	g.sheet = s
-	defer func() { g.sheet = nil; g.text = "" }()
 	g.text = "Choose A-J or use the arrow keys."
 	if action == "Import" {
 		s.title = "Import DOS save"
