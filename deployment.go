@@ -90,13 +90,17 @@ func (g *game) deploy(b *Battle) {
 		}
 		d := (facing + 2*side) % 4
 		cells := g.placement(side*bx, side*by, d, max(1, (active+1)/2), side == 1)
+		// DOS clears the placement bit even for a fallen party member.
+		// Their square becomes walkable again once deployment is over.
+		var placed [BattleHeight][BattleWidth]bool
 		for _, a := range group {
 			if a == nil {
 				continue
 			}
 			pos := image.Pt(-1, -1)
 			for _, p := range cells {
-				if b.fits(a, p) {
+				if b.fits(a, p) && !placed[p.Y][p.X] {
+					placed[p.Y][p.X] = true
 					pos = p
 					break
 				}
@@ -108,7 +112,7 @@ func (g *game) deploy(b *Battle) {
 			}
 			a.X, a.Y = pos.X, pos.Y
 			a.Enemy, a.Guarding = side == 1, false
-			a.Sleeping, a.initiative = 0, 0
+			a.Sleeping, a.initiative, a.engaged = 0, 0, 0
 			a.facing = [4]int{7, 2, 3, 6}[d]
 			b.Actors = append(b.Actors, a)
 		}

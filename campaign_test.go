@@ -24,6 +24,10 @@ func walk(t *testing.T, g *game, route string, respond func(*game) string) {
 			}
 			x, y, d := g.position()
 			t.Logf("area %d (%d,%d) %s", g.Area, x, y, route[:1])
+			if route[0] == 'L' {
+				route = route[1:]
+				return "l"
+			}
 			turn := (strings.IndexByte("NESW", route[0]) - d) & 3
 			if turn == 0 {
 				route = route[1:]
@@ -39,6 +43,102 @@ func walk(t *testing.T, g *game, route string, respond func(*game) string) {
 	g.play()
 	if route != "" {
 		t.Fatalf("game ended before %s", route)
+	}
+}
+
+func TestLevelOneCampaign(t *testing.T) {
+	t.Run("Defeat", func(t *testing.T) { levelOneCampaign(t, "lux") })
+	t.Run("SokalKeep", func(t *testing.T) { levelOneCampaign(t, "shestni") })
+}
+
+func levelOneCampaign(t *testing.T, password string) {
+	g := newGame(42, nil)
+	dice := &recordedDice{state: *g.rng.(*dosRandom)}
+	g.rng = dice
+	// Create human fighters and use Modify for STR, DEX, CON and HP.
+	keys := "c"
+	inc := strings.Repeat("i", 16)
+	for _, name := range []string{"alun", "bart", "carl", "dirk", "erik", "finn"} {
+		keys += "c6121y" + name + ".kkma" + strings.Repeat("i", 116) + "nnn" + inc + "n" + inc + "nn" + inc + "ke"
+	}
+	keys += "b"
+	route := "EEEEEEESSSSSSSEWNNNNNNNNEEENENEE" + // armory, then pier
+		"EENNNEENNNNNNWW" // Keep courtyard
+	rolls, checksum := 35534, uint32(0xc2ce25c1)
+	if password == "shestni" {
+		// Ferran, boat, Look at the pier and return to the clerk.
+		route += "SSSESWSNENWNNNEESSSSSSWWSSSSSLWWWWSWSWWWWWWSSE"
+		route += "WNWWWWWWSSSWWNNNSSEENNN" + // four Slums encounters
+			"EEEENEEENEEEEWNN" // return to the fighters' school
+		rolls, checksum = 36971, 0x51181bc8
+	}
+	walk(t, g, route, func(g *game) string {
+		if keys == "" && slices.Contains(g.options, "Sell") {
+			// Buy and ready a long sword, splint mail and shield for each fighter.
+			keys = strings.Repeat("b"+strings.Repeat("n", 35)+"b."+strings.Repeat("n", 18)+"b.nnnb.evir.nr.nr.ene", 6) + "e"
+		}
+		if keys != "" {
+			k := keys[:1]
+			keys = keys[1:]
+			if k != "." {
+				return k
+			}
+		} else if g.Area == 20 && slices.Contains(g.options, "Combat") {
+			return "c"
+		} else if g.Area == 11 && (strings.Contains(g.text, "DUEL?") || strings.Contains(g.text, "PARTNER")) {
+			return "n"
+		} else if slices.Contains(g.options, "Train") {
+			if g.Selected == 0 {
+				keys = "ty.e" // train Bart, confirm, acknowledge, exit
+				return "n"
+			}
+			t.Fatalf("unexpected trainee: %s", g.text)
+		} else if slices.Contains(g.options, "Parlay") {
+			return "p"
+		} else if g.mode == "input" {
+			word := password
+			if g.Mem[0x4aa7] == 254 {
+				word = "samosud"
+			} else if g.Mem[posX] == 8 && g.Mem[posY] == 10 {
+				word = "lux"
+			}
+			if len(g.input) < len(word) {
+				return string(word[len(g.input)])
+			}
+		}
+		return "enter"
+	})
+	// The DOS recordings begin at (13,1) facing east, after creation,
+	// shopping and 32 moves. The exported party's RNG state was b27394d6.
+	const beforePier = 724
+	if got := len(dice.tape)/4 - beforePier; got != rolls {
+		t.Fatalf("%d rolls since pier, DOS %d", got, rolls)
+	}
+	if got := crc32.ChecksumIEEE(dice.tape[4*beforePier:]); got != checksum {
+		t.Fatalf("rolls %08x, DOS %08x", got, checksum)
+	}
+	if password == "shestni" {
+		// DOS resumed from its own saves at the clerk and after two fights.
+		for n, want := range map[int]uint32{27800: 0xd6caf84c, 32519: 0x75f5b404} {
+			if got := crc32.ChecksumIEEE(dice.tape[4*beforePier : 4*(beforePier+n)]); got != want {
+				t.Errorf("rolls through %d: %08x, DOS %08x", n, got, want)
+			}
+		}
+		if p := g.Party[1]; p.Level != 2 || p.THAC0 != 16 || g.Mem[0x4abb] != 4 {
+			t.Fatalf("Bart level %d THAC0 %d, Slums victories %d", p.Level, p.THAC0, g.Mem[0x4abb])
+		}
+	}
+	for i, p := range g.Party {
+		hp, xp := 0, 64
+		if password == "shestni" {
+			hp, xp = [6]int{0, 23, 5, 1, 7, 14}[i], 2066
+			if i == 0 {
+				xp = 0
+			}
+		}
+		if p.HP != hp || p.XP != xp {
+			t.Errorf("%s: HP %d XP %d, DOS HP %d XP %d", p.Name, p.HP, p.XP, hp, xp)
+		}
 	}
 }
 

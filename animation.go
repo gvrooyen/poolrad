@@ -44,7 +44,7 @@ func (b *Battle) animate(a, t *Actor, projectile int) {
 	dx, dy := t.X-a.X, t.Y-a.Y
 	if a != t {
 		a.facing = toward(a, t)
-		if a.Enemy != t.Enemy && t.Sleeping == 0 {
+		if projectile >= 0 && a.Enemy != t.Enemy && t.Sleeping == 0 && t.engaged < 3 {
 			t.facing = (a.facing + 4) % 8
 		}
 	}

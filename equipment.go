@@ -163,6 +163,14 @@ func (a *Actor) gear(table itemTable, inventory []Item) gearStats {
 	return g
 }
 
+// FUN_10ba_10e6: a zero DEX (e.g. zombies) has no AC penalty.
+func (a *Actor) dexArmor() int {
+	if a.Dex > 25 {
+		return 0
+	}
+	return [26]int{1: -4, -4, -4, -3, -2, -1, 15: 1, 2, 3, 4, 4, 4, 5, 5, 5, 6, 6}[a.Dex]
+}
+
 // FUN_10ba_1168: missiles and initiative share the same DEX table.
 func (a *Actor) reaction() int {
 	if a.Dex > 25 {

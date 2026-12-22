@@ -1,5 +1,7 @@
 package main
 
+import "slices"
+
 func treasureXP(coins [7]int, loot []Item) int {
 	xp := coins[0]/200 + coins[1]/20 + coins[2]/2 + coins[3] + 5*coins[4] + 250*coins[5] + 2200*coins[6]
 	for _, it := range loot {
@@ -31,7 +33,9 @@ func (b *Battle) victoryShare() int {
 		if b.noLoot {
 			continue
 		}
-		for _, it := range a.Items {
+		// The DOS inventory list is built head-first from the monster record.
+		// Its order determines when the eight-item cutoff stops loot rolls.
+		for _, it := range slices.Backward(a.Items) {
 			if it[0x3a] == 0 && (len(b.loot) >= 8 || b.roll(1, 10) > 3) {
 				continue
 			}

@@ -22,23 +22,30 @@ func (b *Battle) step(a *Actor, p image.Point) bool {
 		return false
 	}
 	destination := a.footprint().Add(p.Sub(image.Pt(a.X, a.Y)))
-	for _, t := range b.Actors {
-		if t.Enemy != a.Enemy && !t.ran && t.HP > 0 && !t.helpless() && missileDistance(t, a) == 1 && !destination.Inset(-1).Overlaps(t.footprint()) {
-			b.strike(t, a)
+	adjacent := destination.Inset(-1)
+	for _, t := range b.opponents(a, 1, false) {
+		if !t.helpless() && !a.hiddenFrom(t) && !adjacent.Overlaps(t.footprint()) {
+			if t.initiative == 0 && t.engaged > 0 && (toward(t, a)-t.facing+2)&7 > 4 {
+				continue
+			}
+			t.initiative = 0
+			left := b.attacks(t)
+			b.attackMelee(t, a, &left, true)
 			if a.HP == 0 {
 				return false
 			}
 		}
 	}
 	b.Moves -= cost
+	a.engaged = 0
 	a.X, a.Y = p.X, p.Y
 	b.Log = fmt.Sprintf("%s moves. Move left = %d", a.Name, b.Moves/2)
 	if b.show != nil {
 		playSound(10)
 		b.show("step")
 	}
-	for _, t := range b.Actors {
-		if t.Enemy != a.Enemy && t.Guarding && !t.ran && t.HP > 0 && !t.helpless() && missileDistance(t, a) == 1 {
+	for _, t := range b.opponents(a, 1, false) {
+		if t.Guarding && !t.helpless() {
 			t.Guarding = false
 			// A guard carried across the round boundary spends its pending turn.
 			t.initiative = 0

@@ -34,6 +34,7 @@ type Actor struct {
 	Enemy, Guarding                   bool
 	Sleeping, initiative              int
 	facing, bleeding                  int
+	engaged                           int
 	Morale                            int
 	Controlled                        bool
 	Dead, Stoned                      bool
@@ -122,7 +123,7 @@ func monster(block, id int) *Actor {
 		gear := a.gear(missileTable(), a.Items)
 		a.Move = gear.speed
 		a.THAC0 = 60 - int(raw[0x2d]) - gear.hit
-		a.AC = 10 - gear.armor - min(4, max(0, a.Dex-14)) + max(0, 7-a.Dex)
+		a.AC = 10 - gear.armor - a.dexArmor()
 		a.Dice[0], a.Sides[0], a.Bonus[0] = gear.dice, gear.sides, gear.bonus
 		for data := record("monspc", block, id); len(data) >= 9; data = data[9:] {
 			a.Traits[data[0]] = true
@@ -303,6 +304,7 @@ func (b *Battle) next() {
 		a := b.Actors[b.Turn]
 		a.priority, a.initiative = min(best, 19), 0 // Alt-Q reselects at 20, then acts at 19.
 		a.Guarding = false
+		a.engaged = 0
 		if a.casting != 0 && !a.autoCast {
 			b.releaseSpell(a)
 			b.next()
@@ -370,6 +372,10 @@ func (b *Battle) attacks(a *Actor) [2]int {
 }
 
 func (b *Battle) melee(a, t *Actor, left *[2]int) bool {
+	return b.attackMelee(a, t, left, false)
+}
+
+func (b *Battle) attackMelee(a, t *Actor, left *[2]int, leaving bool) bool {
 	if t.hiddenFrom(a) {
 		b.Log = "Cannot see target"
 		return false
@@ -377,6 +383,14 @@ func (b *Battle) melee(a, t *Actor, left *[2]int) bool {
 	if a.rangedOnly() {
 		b.Log = "Ready a melee weapon"
 		return false
+	}
+	// A passing strike neither changes the attacker's target nor turns the mover.
+	if !leaving {
+		a.aiTarget = t
+		t.engaged++
+		if t.engaged < 3 {
+			t.facing = toward(t, a)
+		}
 	}
 	a.attacked = true
 	a.reveal()
@@ -394,6 +408,14 @@ func (b *Battle) melee(a, t *Actor, left *[2]int) bool {
 				continue
 			}
 			need := a.toHit(t)
+			if leaving {
+				need -= 2 + t.dexArmor()
+				for _, it := range t.Items {
+					if w := missileTable().entry(it); it[0x34] != 0 && w[0] == 1 {
+						need -= int(w[6]&127) + int(int8(it[0x32]))
+					}
+				}
+			}
 			roll := b.roll(1, 20)
 			if t.hitBy(roll, need) {
 				hit = true

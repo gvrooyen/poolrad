@@ -20,7 +20,7 @@ const prepare = "ennnnmm3n1eyrrc1cdee"
 func TestJourney(t *testing.T) {
 	keys := tour + clerk + slums
 	dir := os.Getenv("PHLAN_FRAMES")
-	frame, wins := 0, 0
+	frame, wins, interruptions := 0, 0, 0
 	var heardSlums, heardKeep bool
 	game := newGame(27, func(g *game) string {
 		if g.mode == "end" {
@@ -57,6 +57,10 @@ func TestJourney(t *testing.T) {
 			keys = "f<^^>^" + keys
 		}
 		// Patrols arrive at a variable point along the keep corridor.
+		if g.text == "The party is rudely interrupted!" && g.mode == "choice" {
+			interruptions++
+			keys = "."
+		}
 		if g.Area == 21 && strings.Contains(g.text, "PACK OF UNDEAD") && g.mode == "choice" {
 			keys = "c"
 		}
@@ -66,6 +70,10 @@ func TestJourney(t *testing.T) {
 		if g.Area == 21 && g.mode == "turn" && keys == "" {
 			if g.fight.Actors[g.fight.Turn].Cleric > 0 {
 				keys = "tMQ." + prepare
+				if interruptions > 0 {
+					// Tarry is still selected, but leaving camp cleared the queue.
+					keys = "tMQ.e" + strings.TrimPrefix(prepare, "ennnn")
+				}
 			} else {
 				keys = "."
 			}
@@ -101,7 +109,7 @@ func TestJourney(t *testing.T) {
 			if mage.countSpell(15) != 1 || mage.countSpell(19) != 0 || !mage.active(19) {
 				t.Fatal("camp preparation or Shield failed")
 			}
-			if !heardSlums || !heardKeep || wins != 2 || g.Area != 21 || g.Mem[0x4abb] != 1 || g.mode != "explore" {
+			if !heardSlums || !heardKeep || wins != 2+interruptions || g.Area != 21 || g.Mem[0x4abb] != 1 || g.mode != "explore" {
 				t.Fatalf("journey ended in area %d, mode %s, %d wins, counter %d: %s", g.Area, g.mode, wins, g.Mem[0x4abb], g.text)
 			}
 			g.ended = true
@@ -115,7 +123,7 @@ func TestJourney(t *testing.T) {
 		return k
 	})
 	game.play()
-	if keys != "" || wins != 2 {
+	if keys != "" || wins != 2+interruptions {
 		t.Fatal("premature end")
 	}
 }

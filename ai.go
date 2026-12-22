@@ -191,7 +191,7 @@ func (b *Battle) quickTurn(a *Actor) {
 		}
 		s := advanceState{last: 8}
 		left := b.attacks(a)
-		for flee && b.Moves > 0 {
+		for flee && b.Moves >= 2 {
 			if !b.autoStep(a, &s, true) {
 				return
 			}

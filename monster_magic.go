@@ -145,7 +145,9 @@ func (b *Battle) weaponHit(a, t *Actor, damage int, ranged bool) {
 		damage = 0
 	case !magic && (t.Traits[119] && (a.Race != 0 || a.Level < 4) || (t.Traits[96] || t.Traits[123]) && !silver):
 		damage = 0
-	case t.Traits[115] && i >= 0 && (w[14] == 0 || w[14]&1 != 0), t.Traits[116] && magic, t.Traits[123] && !magic:
+	// Byte 7 describes the damage type. Byte 14 controls weapon handling.
+	case i >= 0 && t.Traits[115] && (w[7] == 0 || w[7]&1 != 0),
+		i >= 0 && t.Traits[94] && w[7]&0x81 != 0, t.Traits[116] && magic, t.Traits[123] && !magic:
 		damage /= 2
 	case t.Traits[117] && it[0x2e] == 85 && damage > 0:
 		damage = b.roll(1, 6) + 1
