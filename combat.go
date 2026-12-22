@@ -35,6 +35,7 @@ type Actor struct {
 	Sleeping, initiative              int
 	facing, bleeding                  int
 	engaged                           int
+	unusedMelee                       [2]int
 	Morale                            int
 	Controlled                        bool
 	Dead, Stoned                      bool
@@ -309,6 +310,7 @@ func (b *Battle) next() {
 				}
 				a.delayed = false
 				a.hitThisRound, a.attacked = false, false
+				a.unusedMelee = [2]int{}
 				if a.HP <= 0 || a.ran {
 					continue
 				}
@@ -387,6 +389,9 @@ func (b *Battle) strike(a, t *Actor) bool {
 }
 
 func (b *Battle) attacks(a *Actor) [2]int {
+	if a.unusedMelee != [2]int{} {
+		return a.unusedMelee
+	}
 	var left [2]int
 	for hand, rate := range a.Attacks {
 		left[hand] = (a.speed(rate) + (b.Round+1)%2) / 2
@@ -562,6 +567,16 @@ func (b *Battle) pursue(a *Actor) {
 	b.Log = a.Name + " guards"
 }
 
+// Killing a target before the last swing leaves Move/Attack active.
+func (b *Battle) manualMelee(a, t *Actor) bool {
+	left := b.attacks(a)
+	if !b.melee(a, t, &left) {
+		return false
+	}
+	a.unusedMelee = left
+	return left == [2]int{}
+}
+
 func (b *Battle) Act(action string) {
 	if b.Done {
 		return
@@ -576,7 +591,7 @@ func (b *Battle) Act(action string) {
 			return
 		}
 		if missileDistance(a, t) == 1 {
-			if !b.strike(a, t) {
+			if !b.manualMelee(a, t) {
 				return
 			}
 		} else if !b.shoot(a, t) {
@@ -633,7 +648,7 @@ func (b *Battle) Act(action string) {
 			return
 		}
 		if t != nil {
-			if !b.strike(a, t) {
+			if !b.manualMelee(a, t) {
 				return
 			}
 		} else {
@@ -641,6 +656,9 @@ func (b *Battle) Act(action string) {
 				return
 			}
 		}
+	}
+	if action != "delay" {
+		a.unusedMelee = [2]int{}
 	}
 	b.target = nil
 	b.next()

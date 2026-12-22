@@ -40,6 +40,22 @@ func TestGuardAndWithdrawal(t *testing.T) {
 	}
 }
 
+func TestManualSecondSwing(t *testing.T) {
+	a := &Actor{HP: 20, X: 2, THAC0: 1, Attacks: [2]int{3}, Dice: [2]int{1}, Sides: [2]int{1}}
+	b, first := missileBattle(a)
+	b.Round, b.Moves, first.HP = 2, 12, 1
+	second := &Actor{HP: 10, AC: 10, X: 2, Y: 1, Enemy: true, initiative: 1}
+	b.Actors = append(b.Actors, second)
+	b.Act("right")
+	if first.HP != 0 || b.Turn != 0 || b.Moves != 12 {
+		t.Fatal("first kill should leave the fighter in Move/Attack")
+	}
+	b.Act("down")
+	if second.HP != 9 || b.Turn != 2 {
+		t.Fatalf("expected one remaining swing, got %d HP and turn %d", second.HP, b.Turn)
+	}
+}
+
 func TestAimAndSwitchWeapon(t *testing.T) {
 	a := party()[0]
 	for _, i := range []int{1, 0} {
