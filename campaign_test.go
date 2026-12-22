@@ -74,12 +74,31 @@ func levelOneCampaign(t *testing.T, password string) {
 		route += "SSSESWSNENWNNNEESSSSSSWWSSSSSLWWWWSWSWWWWWWSSE"
 		route += "WNWWWWWWSSSWWNNNSSEENNN" + // four Slums encounters
 			"EEEENEEENEEEEWNN!" // return to the fighters' school
-		route += "SSWWWSEESSSSSSSSSWENNNNNNNNWWWWWWWW" + strings.Repeat("L", 28)
+		route += "SSWWWSEESSSSSSSSSWENNNNNNNNWWWWWWWW" + strings.Repeat("L", 28) + "!"
+		route += "EEEEEEEESSSSSSSSWENNNNNNNNWWWWWWWW!" // rest and return
+		route += "WSSSWNNNNNENWESWWWWN!SWWSWWNWWNNEEE!WSWWSWWNNWWESWSNENESSEESSWN"
 		rolls, checksum = 36971, 0x51181bc8
 	}
 	walk(t, g, route, func(g *game) string {
 		if g.mode == "explore" {
-			checkFirstPromotion(t, g, dice, password, rolls, checksum)
+			switch g.Mem[0x4abb] {
+			case 4:
+				checkFirstPromotion(t, g, dice, password, rolls, checksum)
+			case 15:
+				if len(dice.tape) == 33*4 {
+					if dice.state != 0x923587f5 {
+						t.Fatal("unexpected seed after resting")
+					}
+				} else {
+					checkSlumsEntrance(t, g, dice)
+				}
+			case 17:
+				checkSlumsRolls(t, dice, 2563, 0x09dd385e)
+			case 18:
+				checkSlumsRolls(t, dice, 2602, 0xa915ac02)
+			default:
+				t.Fatalf("unexpected Slums count %d", g.Mem[0x4abb])
+			}
 			dice.tape = nil
 			return ""
 		}
@@ -125,6 +144,28 @@ func levelOneCampaign(t *testing.T, password string) {
 		checkFirstPromotion(t, g, dice, password, rolls, checksum)
 		return
 	}
+	checkSlumsRolls(t, dice, 5793, 0xab0d3ad0)
+	if g.Mem[0x4abb] != 20 {
+		t.Fatal("expected twenty Slums victories")
+	}
+	for i, hp := range []int{10, 25, 8, 14, 14, 14} {
+		if p := g.Party[i]; p.HP != hp || p.Dead {
+			t.Errorf("%s: %d HP, dead %v, DOS %d HP", p.Name, p.HP, p.Dead, hp)
+		}
+	}
+}
+
+// Reload DOS from matching saves between legs: it leaves declined coins
+// behind, while Go pools them and slows the lead fighter under their weight.
+func checkSlumsRolls(t *testing.T, dice *recordedDice, rolls int, checksum uint32) {
+	t.Helper()
+	if got := crc32.ChecksumIEEE(dice.tape); len(dice.tape) != rolls*4 || got != checksum {
+		t.Fatalf("Slums: %d rolls %08x, DOS %d rolls %08x", len(dice.tape)/4, got, rolls, checksum)
+	}
+}
+
+func checkSlumsEntrance(t *testing.T, g *game, dice *recordedDice) {
+	t.Helper()
 	// DOS loaded the rested party at the Slums entrance (seed fc938c64).
 	if len(dice.tape) != (31+28128)*4 || crc32.ChecksumIEEE(dice.tape[31*4:]) != 0x1eee15d9 || g.Mem[0x4abb] != 15 {
 		t.Fatalf("Slums: %d rolls, %d victories", len(dice.tape)/4, g.Mem[0x4abb])
