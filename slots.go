@@ -36,6 +36,7 @@ func (g *game) slotMenu(action string) bool {
 	defer func() { g.sheet = nil; g.text = "" }()
 	g.text = "Choose A-J or use the arrow keys."
 	if action == "Import" {
+		s.title = "Import DOS save"
 		g.text = "Party only starts in New Phlan.\nChoose A-J to import."
 	}
 	if action == "Export" {

@@ -305,7 +305,7 @@ func (g *game) resume(w World) {
 }
 func (g *game) play() {
 	for {
-		switch g.choose("Begin", "Load", "Create Party", "Slots", "DOS") {
+		switch g.choose("Begin", "Load", "Create Party", "Slots", "Import") {
 		case 0:
 			if len(g.Party) != 6 {
 				g.text = "Slot B missing. Choose Create Party."

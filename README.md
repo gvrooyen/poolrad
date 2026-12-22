@@ -35,7 +35,7 @@ Start a new adventure if your Go save predates the spellbook system. Those saves
 
 ## Transfer a saved game
 
-Choose **DOS** at the title screen. A full slot needs `SAVGAMH.DAT` and matching `CHRDATH1.SAV`, `.ITM` and `.SPC` files for each party member (example: H). Without the world file, the imported party starts a new campaign. Use the slot letter or arrows and Enter. X or Backspace cancels.
+Choose **Import** (I) at the title screen to open **Import DOS Save**. A full slot needs `SAVGAMH.DAT` and matching `CHRDATH1.SAV`, `.ITM` and `.SPC` files for each party member (example: H). Without the world file, the imported party starts a new campaign. Use the slot letter or arrows and Enter. X or Backspace cancels.
 
 F4 creates a separate `dos-export-*` directory. Copy its contents into a **spare copy** of the DOS installation using an empty slot. Go pools money and exports it starting with the first character. Claim loot before transferring. Keep a Go save as well: some active effects, NPCs and calculated stats may differ in DOS. A New Phlan save went from Go to DOS and back with the correct party, position, time and facing. Other areas have not been checked in DOS.
 
