@@ -1,109 +1,81 @@
 # Pool of Radiance in Go
 
-This playable port runs the original adventure scripts in a Go interpreter. You can travel from Phlan to the final battle, return for the council's reward and continue adventuring.
+Welcome back to Phlan! This is a hobby remake of the engine behind SSI’s 1988 DOS game *Pool of Radiance*. You can roll a party of first-level adventurers, take your first commission at City Hall and play all the way through the liberation of the city.
 
-## Run from this directory
+**You’ll need a valid copy of the original DOS game.** This repository contains the Go engine. You supply the game files, including the artwork, maps, monsters and adventure scripts.
 
-Install Go 1.24 or newer, a C compiler, pkg-config and the SDL2 development files. Keep the `.dax` archives and `items` here. The six `chrdatb1` through `chrdatb6` `.sav` and `.itm` pairs are only needed for the experienced party and tests. The build embeds the supplied wilderness tile data from `wilderness.map`. Neither the build nor the game runs or needs `start.exe` or `game.ovr`.
+![The original Pool of Radiance title artwork with the Go engine’s start menu](docs/screenshots/title.png)
 
-Git excludes the game data. On a fresh checkout with this DOS edition, extract the wilderness map once from your own copy if `wilderness.map` is missing. This reads data without running the executable.
+## Getting started
+
+Install Go 1.24 or newer, a C compiler, `pkg-config` and the SDL2 development files. On Debian or Ubuntu, the packages for the last three are `build-essential`, `pkg-config` and `libsdl2-dev`.
+
+1. Copy the `.dax` archives, `items` and `start.exe` from your DOS installation into the directory containing `go.mod`. On a case-sensitive filesystem, use lowercase filenames.
+2. Open a terminal in that directory and run the commands below. The first extracts the wilderness map from the DOS edition used for this project. The second builds and starts the game.
 
 ```sh
 test -f wilderness.map || dd if=start.exe of=wilderness.map bs=1 skip=44434 count=1584
 go run .
 ```
 
-Choose **Create Party** for new level-one characters, **Begin** for the experienced party from slot B, **Load** for the quicksave or **Slots** for a named Go save. The game leaves DOS saves untouched.
+Go embeds `wilderness.map` at build time. Once you’ve extracted it, you can put `start.exe` away. The engine never runs the DOS executable, and you don’t need DOSBox or `game.ovr`. The map offset may differ in other releases.
 
-The default display stretches the original 320×200 proportions to 4:3. Run `go run . -square-pixels` to turn off that correction. The game synthesizes PC speaker effects and runs silently when SDL cannot open an audio device. This DOS release has no music.
+## Your first commission
 
-Start a new adventure if your Go save predates the spellbook system. Those saves lack the character spell lists and slot limits.
+Choose **Create Party** on the title screen. Press **C** for each new adventurer, then **B** when your party of one to six is ready. The title screen’s **Begin** shortcut is for an existing party in DOS slot B. You don’t need any old saves to start fresh.
 
-| Keys | Action |
+Your new recruits arrive with gold and empty hands. Buy weapons and armour in New Phlan, ready them in **View → Items**, and give your spellcasters time to memorise their spells in camp. Then pay the council clerk a visit.
+
+| The clerk’s first job | Across the boundary into the Slums |
 | --- | --- |
-| Up, Left, Right, Down | Walk forward, turn left, turn right, turn around |
-| Arrows, Enter, letters or numbers | Highlight and select a menu option |
-| A, L, S | Area map, look, search |
-| V, E | View the selected character, encamp |
-| N, I, J in View | Next character, inventory, quest journal |
-| Up, Down, R in inventory | Select an item and ready or unready it |
-| F2, F3 | Save or load Go slots A–J during exploration or combat |
-| F4 | Export a new DOS save during exploration |
-| F5, F9 | Replace or restore the quicksave `phlan.gob` |
-| Ctrl-S | Toggle sound |
-| Esc | Quit without saving |
+| ![The council clerk asks the party to clear the Slums](docs/screenshots/commission.png) | ![First-person view down a narrow street as the party enters the Slums](docs/screenshots/slums.png) |
 
-F2, F3, F5 and F9 work whenever combat waits for your input, including Move, Aim, spell selection and inventory. During Quick, press Space to regain control first. Load a combat save from the title screen or while playing. The game silently replays the encounter from the preceding exploration command, using the saved random state and inputs to return to the same prompt. Changes to the rules or game data can invalidate combat saves, so keep a separate exploration save before upgrading.
+Use **↑** to walk, **←** and **→** to turn, and **↓** to turn around. Press **A** for the area map or **E** to make camp. The commands along the bottom of the screen change as you play. **Esc quits without saving.**
 
-## Transfer a saved game
+The [player and developer guide](docs/guide.md) covers the rest, from training a multiclass character to aiming a spell without putting your own party to sleep.
 
-Choose **Import** (I) at the title screen to open **Import DOS Save**. A full slot needs `SAVGAMH.DAT` and matching `CHRDATH1.SAV`, `.ITM` and `.SPC` files for each party member (example: H). Without the world file, the imported party starts a new campaign. Use the slot letter or arrows and Enter. X or Backspace cancels.
+## Keeping the Gold Box feel
 
-F4 creates a separate `dos-export-*` directory. Copy its contents into a **spare copy** of the DOS installation using an empty slot. Go pools money and exports it starting with the first character. Claim loot before transferring. Keep a Go save as well: some active effects, NPCs and calculated stats may differ in DOS. A New Phlan save went from Go to DOS and back with the correct party, position, time and facing. Other areas have not been checked in DOS.
+The original adventure scripts still decide what the clerk says, what waits behind a door and when you’ve earned a reward. A Go interpreter reads those scripts from your game archives. The movement, combat and spell rules are written in Go, so you can read and change them yourself.
 
-## Create a party and train
+The portraits, combat icons and even the little 8×8 letters come from the DOS archives. When a fight breaks out, the engine uses the walls and doors around you to build the battlefield. The alley you just walked down can become a useful choke point.
 
-Press C on the title screen, then C for each adventurer. Select race, gender, class and alignment with the arrow keys and Enter. N rerolls abilities, HP and gold. Y accepts the roll. Enter a unique name of up to 15 characters. Choose a portrait and combat icon, using K to keep each. Modify lets you change abilities and HP with the arrow keys before starting. K keeps your edits and E cancels them.
-
-Use B to begin with one to six characters. They start with pooled gold and no equipment. Buy gear in New Phlan and prepare spells before visiting the Slums. Save after the introductory tour to keep the party. V then S shows the selected character's sheet.
-
-Experience includes monster rewards and treasure. Single-class characters with a primary ability above 15 earn a 10% bonus. Multiclass characters split each award between their classes. Visit the training school for the class you want to advance. Each session costs 1,000 GP from the party purse. As in DOS, asking to train can trim excess XP to just below the following level, even if you decline.
-
-## Prepare and cast spells
-
-Press E to camp, N to select a character and M for Magic. Choose M to memorize known spells or S to copy from a scroll. Use N/P to change pages, 1–4 to select, then E and Y to confirm. Rest with R and accept the suggested time with R. D shows effects and remaining spells. C casts a spell in camp.
-
-Readied scrolls appear under Cast when no memorized copy remains. A mage may need Read Magic first. Quick never spends scrolls. Taking damage before a spell finishes interrupts it and costs the copy. Shield blocks Magic Missile, and area spells such as Fireball can hurt allies.
-
-## Fight a battle
-
-| Keys | Action |
+| A surprise in the Slums | Picking a target for Sleep |
 | --- | --- |
-| M, then arrows or keypad | Move or attack an adjacent foe. Use 1, 3, 7 and 9 for diagonals. E leaves movement mode. |
-| Enter on the main battle menu | Approach and attack the nearest reachable foe |
-| V | Ready equipment. For a bow, ready both the bow and arrows. |
-| A or C | Aim a weapon or cast a spell. C toggles the view back to the attacker when aiming a weapon. For spells, select with N/P and confirm with C. N/P cycle targets, T confirms, E cancels. |
-| T on the main battle menu | Turn undead once per battle as a cleric |
-| D | Guard, delay, quit the turn, bandage a dying ally or change combat speed |
-| Q or Alt-Q | Automate this character or the entire party. Space returns control. |
-| Alt-M | Toggle automatic spellcasting for the party. Starts off each battle. |
+| ![A bugbear leading a party of goblins surprises the adventurers](docs/screenshots/ambush.png) | ![Tarry aims Sleep at a goblin guard on the tactical map](docs/screenshots/sleep.png) |
 
-Walking away from an adjacent enemy can provoke an attack. Guard lets a character strike an enemy that moves into reach. A dying character loses one hit point per round and dies at −10. Bandage stops the loss without restoring hit points.
+Accuracy matters even when the computer makes a questionable move. The goal is to reproduce the original AI’s decisions, quirks included. The engine uses the same Turbo Pascal random number generator as the DOS game, so we can compare individual rolls as well as who won a fight.
 
-## Change the rules
+We played a party from level one through the final reward in Go and compared sections of that journey against DOS from matching saves. All 4,251 random calls at Stojanow Gate matched, as did the 5,903 from the tower stairs through the return to the clerk. That’s a useful check on the rules, though it doesn’t cover every side quest, spell effect or possible party. The [comparison notes](docs/guide.md#limits-and-credits) explain what’s still approximate.
 
-Start with `ecl.go` for script instructions, `encounter.go` for encounter choices and `world.go` for exploration and persistent state. Change combat in `combat.go`, equipment in `equipment.go`, and town services in `town.go`. Re-run `go run .` after editing.
+## Quality-of-life additions
 
-`assets.go` reads the archives. `screen.go` draws interface text from the original 8×8 glyphs in `8x8d1.dax`, record 201. No installed font is needed.
+Long battles and short evenings can coexist. **F5** quicksaves and **F9** brings you back. For a save you want to keep, use **F2** to pick one of ten slots, A–J, and **F3** to load it.
 
-## Replay the opening quests
+| Quicksaving mid-move | Keeping a separate save |
+| --- | --- |
+| ![Darren has 11 movement points left and the footer confirms Game saved](docs/screenshots/combat-quick.png) | ![The save menu offers ten slots and arrow-key selection](docs/screenshots/combat-slots.png) |
+
+You can save whenever combat waits for input, even halfway through a move or while choosing a spell target. Press **Space** to take control back from Quick first. Loading returns you to the same prompt. Keep an exploration save before upgrading: combat saves replay your inputs behind the scenes and depend on the same rules and data.
+
+Other conveniences you’ll find along the way:
+
+- Manage your roster in one place. Review, modify or drop characters before setting out.
+- Navigate menus with the arrows and **Enter**, or use the familiar letter shortcuts. In combat, **Enter** on the main menu approaches and attacks the nearest reachable foe.
+- Spend gold from a shared party purse. The game also collects treasure that DOS would let you leave behind, so watch your encumbrance.
+- Choose **Import** to bring over a DOS world save or start a new campaign with just the characters. **F4** exports a separate DOS copy during exploration. See the [transfer instructions](docs/guide.md#transfer-a-saved-game) before moving a party back.
+- Resize the window, toggle PC speaker effects with **Ctrl-S**, or run `go run . -square-pixels` if you prefer square pixels to the default 4:3 display.
+
+## Curious about the code?
+
+![Tarry chooses spells to memorise beside the campfire at Sokal Keep](docs/screenshots/spellbook.png)
+
+For a look behind the campfire, start with [spell preparation](campmagic.go). For a monster’s view of the battlefield, try [the combat AI](ai.go). The [engine guide](docs/guide.md#change-the-rules) points to the other rules and explains how to replay the opening quests.
+
+With your game files in place, you can also run a complete campaign using keyboard inputs. This test creates its own party and needs no saved characters:
 
 ```sh
-go test -count=1 ./...
-sh demo.sh highlights.mp4
+go test -run '^TestLevelOneCampaign$' -count=1
 ```
 
-The second command requires FFmpeg with libx264 and a new output filename. It records `TestJourney` using a fixed random seed and keyboard inputs, then cuts the footage to highlights. The replay accepts the commissions and wins one battle each in the Slums and Sokal Keep. It does not finish either quest. If you change the pacing or encounters, check the input sequence in `journey_test.go` and the frame numbers in `demo.sh`.
-
-## Limits and credits
-
-Combat uses a 50×25 battlefield with a scrolling 7×7 view. `battlefield.go` converts the surrounding GEO walls and doors to combat tiles. `wildfield.go` generates outdoor terrain from the current overland tile. `deployment.go` places the two sides, `tactics.go` handles reactions and morale, and `missiles.go` checks range, line of sight and ammunition.
-
-Creatures occupy 1×1, 1×2, 2×1 or 2×2 cells according to their monster records. `ai.go` runs the computer turn for monsters, NPCs and Quick. It picks randomly from a distance-sorted list, remembers targets even behind walls and tries one of six movement orders. Only the manual Enter shortcut uses shortest-path pursuit. `ai_equipment.go` scores weapons and shields. `ai_magic.go` checks readied powers before queued spells, turning and new spells. During Quick, 2 also toggles magic.
-
-`go test -run 'TestAI|TestOgreRoom'` checks individual decisions and the six-orc and ogre encounter. With the supplied `start.exe` present, a test also compares 67 spell and item priority records against its data bytes. The game never reads or runs that file. Exact DOS parity is unverified for crowded deployment, reactions, item charges, interrupted casting and monster effects. The AI can use readied wands and potions and pick multiple Hold Person targets. Manual casting still selects one Hold Person target and has no Use command.
-
-Go uses this DOS edition's Turbo Pascal random generator. `go run . -seed 42` sets its starting state instead of reading the clock. `TestOgreRoom` starts after the recorded slot I title and load rolls (`0xe0a11820`). It compares all 1,650 monster loading, terrain and battle rolls against a checksum of the DOS recording, then checks the party's HP and XP.
-
-`TestTowerCampaign` compares the sequence of random bounds and results against recordings from an instrumented DOS copy. Six level-eight fighters start with the slot B leader's equipment. From the west gate after the tour (RNG state `0x559ce9f2`), they cross the Slums and Stojanow Gate. The two runs share the first 6,064 calls up to the tower stairs.
-
-- `DOSDefeat` matches all 9,619 calls through defeat by the guards. Carry dies from poison before that fight.
-- `Liberation` compares the shared approach plus 6,440 calls from a separate DOS save with upgraded equipment and a Potion of Speed readied at the stairs. The guards award 10,068 XP per survivor and Tyranthraxus awards 1,835. Only Alfred (26 HP) and Tina (48 HP) survive. The checksum stops at victory because the return walks differ.
-
-`go test -run 'SokalCommission|TowerCampaign' -v` runs the keyboard replays. The winning Go replay continues through the ending from `final5.dax` and returns to the clerk for the reward. Enter skips the current animation. A separate Go replay uses the original slot B party to free Sokal Keep and collect its reward. None of the replays sets quest flags or overrides battle outcomes.
-
-`go test -run TestLevelOneCampaign -count=1` plays from creation through liberation without loading a save. Six human fighters use Modify during creation, buy their starting equipment, free Sokal Keep, clear the Slums and train to level eight. The replay uses 992 arena wins selected by trying legal inputs with seed 42. It switches from Quick to manual control for the tower. All six survive and collect the clerk's reward. A second branch tests defeat at the Keep.
-
-DOS comparisons use matching saves between segments. They cover the Keep, all 25 Slums victories, selected patrols and duels, all 4,251 rolls at Stojanow Gate and all 5,903 rolls from the tower stairs through the clerk. They do not cover every duel or side quest. Go pools treasure that DOS lets the player leave behind, which can change encumbrance. Random treasure, sound timing and status effects remain approximate or incomplete. Some menus and long text use layouts that differ from DOS.
-
-The [GoldBox Rerolled specifications](https://github.com/tgreaves/goldbox-rerolled/tree/906447a336379111704ae7f8e7c09f78ca21f58b/spec/A-games/engine) informed the format and rules implementation. See `THIRD_PARTY_LICENSE`. That licence does not cover the original game data, including the wilderness map.
+Thanks to the authors of the [GoldBox Rerolled specifications](https://github.com/tgreaves/goldbox-rerolled/tree/906447a336379111704ae7f8e7c09f78ca21f58b/spec/A-games/engine) for documenting the formats and rules. See [third-party licence](THIRD_PARTY_LICENSE). It does not cover the original game or its assets.
