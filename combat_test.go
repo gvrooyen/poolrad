@@ -28,8 +28,14 @@ func TestGuardAndWithdrawal(t *testing.T) {
 		t.Fatal("guard did not react on arrival")
 	}
 	b.Act("up")
+	// An eighth-level fighter has two attacks this round, but the guard
+	// already used them. Withdrawing provokes just one more attack roll.
+	guard.Attacks[0], guard.Sides[0], guard.THAC0 = 3, 6, 99
+	b.Round = 2
+	r := &recordedDice{state: 42}
+	b.rng = r
 	b.Act("left")
-	if len(reactions) != 2 || reactions[1] != 2 || a.X != 1 {
+	if len(reactions) != 2 || reactions[1] != 2 || a.X != 1 || len(r.tape) != 4 {
 		t.Fatal("withdrawal attack should precede movement")
 	}
 }

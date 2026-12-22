@@ -30,6 +30,11 @@ func (b *Battle) step(a *Actor, p image.Point) bool {
 			}
 			t.initiative = 0
 			left := b.attacks(t)
+			// After spending its attacks, a creature gets one extra swing
+			// against a withdrawing opponent, not another full attack sequence.
+			if t.attacked {
+				left = [2]int{1, 0}
+			}
 			b.attackMelee(t, a, &left, true)
 			if a.HP == 0 {
 				return false
