@@ -83,8 +83,8 @@ func (g *game) deploy(b *Battle) {
 	g.Mem[0x6dc1] = uint16(absInt(bx) + absInt(by))
 	for side, group := range [][]*Actor{g.Party, g.enemies} {
 		active := 0
-		for _, a := range group {
-			if a != nil && a.HP > 0 {
+		for i, a := range group {
+			if a != nil && a.HP > 0 && (!b.duel || side == 1 || i == g.Selected) {
 				active++
 			}
 		}
@@ -92,8 +92,14 @@ func (g *game) deploy(b *Battle) {
 		cells := g.placement(side*bx, side*by, d, max(1, (active+1)/2), side == 1)
 		// The allow bit belongs to a ring-local candidate, not the map cell.
 		// Overlapping rings can reuse a fallen member's unoccupied square.
-		for _, a := range group {
+		for index, a := range group {
 			if a == nil {
+				continue
+			}
+			// Bystanders still participate in the initiative tie rolls.
+			if b.duel && side == 0 && index != g.Selected {
+				a.X, a.Y = -1, -1
+				b.Actors = append(b.Actors, a)
 				continue
 			}
 			pos := image.Pt(-1, -1)

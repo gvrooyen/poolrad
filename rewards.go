@@ -13,7 +13,12 @@ func treasureXP(coins [7]int, loot []Item) int {
 func (b *Battle) victoryShare() int {
 	if b.duel {
 		b.coins, b.loot = [7]int{}, nil
-		return 100 * b.Actors[0].Level
+		for _, a := range b.Actors {
+			if !a.Enemy && !a.ran {
+				return 100 * a.Level
+			}
+		}
+		return 0
 	}
 	xp, receivers := 0, 0
 	for _, a := range b.Actors {

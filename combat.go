@@ -244,8 +244,9 @@ func (b *Battle) next() {
 	if best == 0 && (heroes == 0 || foes == 0) {
 		b.Done = true
 		b.Won = heroes > 0
+		share := 0
 		if b.Won {
-			share := b.victoryShare()
+			share = b.victoryShare()
 			for _, a := range b.Actors {
 				a.bleeding = 0
 				if !a.Enemy && !a.ran && a.HP > 0 && !a.active(36) {
@@ -260,6 +261,13 @@ func (b *Battle) next() {
 			b.Log = "The party has fled!"
 		} else {
 			b.Log = "Defeat!"
+		}
+		if b.duel {
+			result := "lost"
+			if b.Won {
+				result = "won"
+			}
+			b.Log = fmt.Sprintf("You have %s the duel.\n\nThe duelist receives %d\n\nexperience points.", result, share)
 		}
 		return
 	}

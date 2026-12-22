@@ -88,6 +88,8 @@ func (g *game) duel(rolf bool) {
 		opponent.Name = "ROLF"
 		opponent.Morale = 178
 		g.enemies = append(g.enemies, &opponent)
+		g.combat()
+		return
 	}
 	g.Party, g.Selected = []*Actor{p}, 0
 	g.combat()
@@ -252,7 +254,11 @@ func (g *game) combat() {
 			g.Mem[0x6dc8]++
 		}
 	}
-	if !b.Won && b.Fled {
+	if b.duel {
+		// A lost arena match leaves the duelist unconscious and the
+		// bystanders free to carry on. Neither side gets the other's gear.
+		g.Party[g.Selected].bleeding = 0
+	} else if !b.Won && b.Fled {
 		g.Mem[0x6dc7] = 129
 	} else if !b.Won {
 		g.Mem[0x6dc7] = 128

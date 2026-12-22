@@ -105,6 +105,40 @@ func battle(party, enemies []*Actor, rng *rand.Rand) *Battle {
 	return g.battle()
 }
 
+func TestArenaDuel(t *testing.T) {
+	var won, lost bool
+	for seed := int64(1); seed <= 12 && !(won && lost); seed++ {
+		g := newGame(seed, func(g *game) string {
+			if g.mode == "turn" {
+				return "alt-q"
+			}
+			if g.fight != nil && len(g.fight.Actors) != 7 {
+				t.Fatal("DOS includes the five spectators in initiative tie rolls")
+			}
+			return "enter"
+		})
+		g.enter(0)
+		g.Selected, g.Mem[0x6de6] = 1, 1
+		watcher, fighter := g.Party[0], g.Party[1]
+		hp, xp, before := watcher.HP, watcher.XP, fighter.XP
+		g.duel(true)
+		if g.ended || g.Mem[0x6dc7] != 0 || fighter.bleeding != 0 || watcher.HP != hp || watcher.XP != xp || len(g.Loot) != 0 {
+			t.Fatal("duel affected the party or left the duelist bleeding")
+		}
+		if fighter.HP == 0 {
+			lost = true
+			if fighter.XP != before {
+				t.Fatal("lost duel awarded XP")
+			}
+		} else if fighter.XP > before {
+			won = true
+		}
+	}
+	if !won || !lost {
+		t.Fatalf("arena outcomes: win %v, loss %v", won, lost)
+	}
+}
+
 func TestCombatRecords(t *testing.T) {
 	p := party()
 	if len(p) != 6 {
