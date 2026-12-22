@@ -78,4 +78,8 @@ With your game files in place, you can also run a complete campaign using keyboa
 go test -run '^TestLevelOneCampaign$' -count=1
 ```
 
-Thanks to the authors of the [GoldBox Rerolled specifications](https://github.com/tgreaves/goldbox-rerolled/tree/906447a336379111704ae7f8e7c09f78ca21f58b/spec/A-games/engine) for documenting the formats and rules. See [third-party licence](THIRD_PARTY_LICENSE). It does not cover the original game or its assets.
+## Licence and credits
+
+The Go engine and its documentation are available under the [MIT License](LICENSE). This licence does not cover the original *Pool of Radiance* game files or the artwork shown in the screenshots. Those rights remain with their respective owners.
+
+Thanks to the authors of the [GoldBox Rerolled specifications](https://github.com/tgreaves/goldbox-rerolled/tree/906447a336379111704ae7f8e7c09f78ca21f58b/spec/A-games/engine) for documenting the formats and rules. See the [third-party licence](THIRD_PARTY_LICENSE).
