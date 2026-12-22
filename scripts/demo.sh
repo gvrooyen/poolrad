@@ -4,7 +4,7 @@
 set -eu
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-PHLAN_FRAMES="$tmp" go test -count=1 -run '^TestJourney$' -v
+PHLAN_FRAMES="$(realpath "$tmp")" go test ./internal/engine -count=1 -run '^TestJourney$' -v
 awk 'function shot(n,d) {printf "file %04d.png\nduration %.2f\n",n,d}
 function sequence(a,b,d) {for(i=a;i<=b;i++) shot(i,d)}
 BEGIN {

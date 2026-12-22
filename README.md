@@ -13,10 +13,10 @@ Install Go 1.24 or newer, a C compiler, `pkg-config` and the SDL2 development fi
 From the repository root, point the game at your DOS installation. It can be read-only, and filenames can be upper or lower case.
 
 ```sh
-go run . -data /path/to/your/dos/game
+go run ./cmd/poolrad -data /path/to/your/dos/game
 ```
 
-Alternatively, put your `.dax` archives, `items` and `start.exe` in `data/` and run `go run .`. The engine reads the wilderness map from `start.exe` unless you already have `wilderness.map` there. It never executes DOS code. The map offset may differ in other releases.
+Alternatively, put your `.dax` archives, `items` and `start.exe` in `data/` and run `go run ./cmd/poolrad`. The engine reads the wilderness map from `start.exe` unless you already have `wilderness.map` there. It never executes DOS code. The map offset may differ in other releases.
 
 The game creates `saves/` in the directory you launch it from. **Upgrading?** Move your existing `phlan*.gob` files into `saves/`. Keep DOS saves with the original game files for **Import**.
 
@@ -64,18 +64,18 @@ Other conveniences you’ll find along the way:
 - Navigate menus with the arrows and **Enter**, or use the familiar letter shortcuts. In combat, **Enter** on the main menu approaches and attacks the nearest reachable foe.
 - Spend gold from a shared party purse. The game also collects treasure that DOS would let you leave behind, so watch your encumbrance.
 - Choose **Import** to bring over a DOS world save or start a new campaign with just the characters. **F4** exports a separate DOS copy during exploration. See the [transfer instructions](docs/guide.md#transfer-a-saved-game) before moving a party back.
-- Resize the window, toggle PC speaker effects with **Ctrl-S**, or run `go run . -square-pixels` if you prefer square pixels to the default 4:3 display.
+- Resize the window, toggle PC speaker effects with **Ctrl-S**, or run `go run ./cmd/poolrad -square-pixels` if you prefer square pixels to the default 4:3 display.
 
 ## Curious about the code?
 
 ![Tarry chooses spells to memorise beside the campfire at Sokal Keep](docs/screenshots/spellbook.png)
 
-For a look behind the campfire, start with [spell preparation](campmagic.go). For a monster’s view of the battlefield, try [the combat AI](ai.go). The [engine guide](docs/guide.md#change-the-rules) points to the other rules and explains how to replay the opening quests.
+For a look behind the campfire, start with [spell preparation](internal/engine/campmagic.go). For a monster’s view of the battlefield, try [the combat AI](internal/engine/ai.go). The [engine guide](docs/guide.md#change-the-rules) points to the other rules and explains how to replay the opening quests.
 
 With your game files in `data/` (or `PHLAN_DATA` set to the absolute path of your installation), you can run a complete campaign using keyboard inputs. This test creates its own party and needs no saved characters:
 
 ```sh
-go test -run '^TestLevelOneCampaign$' -count=1
+go test ./internal/engine -run '^TestLevelOneCampaign$' -count=1
 ```
 
 ## Licence and credits

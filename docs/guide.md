@@ -6,7 +6,7 @@
 
 Choose **Create Party** for new level-one characters, **Begin** for the party from DOS slot B, **Load** for the quicksave or **Slots** for a Go save. The game leaves DOS saves untouched. Run all commands in this guide from the repository root.
 
-The default display stretches the original 320×200 proportions to 4:3. Run `go run . -square-pixels` to turn off that correction. The game synthesizes PC speaker effects and runs silently when SDL cannot open an audio device. This DOS release has no music.
+The default display stretches the original 320×200 proportions to 4:3. Run `go run ./cmd/poolrad -square-pixels` to turn off that correction. The game synthesizes PC speaker effects and runs silently when SDL cannot open an audio device. This DOS release has no music.
 
 Start a new adventure if your Go save predates the spellbook system. Those saves lack the character spell lists and slot limits.
 
@@ -63,7 +63,7 @@ Walking away from an adjacent enemy can provoke an attack. Guard lets a characte
 
 ## Change the rules
 
-Start with `ecl.go` for script instructions, `encounter.go` for encounter choices and `world.go` for exploration and persistent state. Change combat in `combat.go`, equipment in `equipment.go`, and town services in `town.go`. Re-run `go run .` after editing.
+Start with `ecl.go` for script instructions, `encounter.go` for encounter choices and `world.go` for exploration and persistent state. Change combat in `combat.go`, equipment in `equipment.go`, and town services in `town.go`. Re-run `go run ./cmd/poolrad` after editing.
 
 `assets.go` reads the archives. `screen.go` draws interface text from the original 8×8 glyphs in `8x8d1.dax`, record 201. No installed font is needed.
 
@@ -84,18 +84,18 @@ Combat uses a 50×25 battlefield with a scrolling 7×7 view. `battlefield.go` co
 
 Creatures occupy 1×1, 1×2, 2×1 or 2×2 cells according to their monster records. `ai.go` runs the computer turn for monsters, NPCs and Quick. It picks randomly from a distance-sorted list, remembers targets even behind walls and tries one of six movement orders. Only the manual Enter shortcut uses shortest-path pursuit. `ai_equipment.go` scores weapons and shields. `ai_magic.go` checks readied powers before queued spells, turning and new spells. During Quick, 2 also toggles magic.
 
-`go test -run 'TestAI|TestOgreRoom'` checks individual decisions and the six-orc and ogre encounter. With `start.exe` present, a test also compares 67 spell and item priority records against its data bytes. Exact DOS parity is unverified for crowded deployment, reactions, item charges, interrupted casting and monster effects. The AI can use readied wands and potions and pick multiple Hold Person targets. Manual casting still selects one Hold Person target and has no Use command.
+`go test ./internal/engine -run 'TestAI|TestOgreRoom'` checks individual decisions and the six-orc and ogre encounter. With `start.exe` present, a test also compares 67 spell and item priority records against its data bytes. Exact DOS parity is unverified for crowded deployment, reactions, item charges, interrupted casting and monster effects. The AI can use readied wands and potions and pick multiple Hold Person targets. Manual casting still selects one Hold Person target and has no Use command.
 
-Go uses this DOS edition's Turbo Pascal random generator. `go run . -seed 42` sets its starting state instead of reading the clock. `TestOgreRoom` starts after the recorded slot I title and load rolls (`0xe0a11820`). It compares all 1,650 monster loading, terrain and battle rolls against a checksum of the DOS recording, then checks the party's HP and XP.
+Go uses this DOS edition's Turbo Pascal random generator. `go run ./cmd/poolrad -seed 42` sets its starting state instead of reading the clock. `TestOgreRoom` starts after the recorded slot I title and load rolls (`0xe0a11820`). It compares all 1,650 monster loading, terrain and battle rolls against a checksum of the DOS recording, then checks the party's HP and XP.
 
 `TestTowerCampaign` compares the sequence of random bounds and results against recordings from an instrumented DOS copy. Six level-eight fighters start with the slot B leader's equipment. From the west gate after the tour (RNG state `0x559ce9f2`), they cross the Slums and Stojanow Gate. The two runs share the first 6,064 calls up to the tower stairs.
 
 - `DOSDefeat` matches all 9,619 calls through defeat by the guards. Carry dies from poison before that fight.
 - `Liberation` compares the shared approach plus 6,440 calls from a separate DOS save with upgraded equipment and a Potion of Speed readied at the stairs. The guards award 10,068 XP per survivor and Tyranthraxus awards 1,835. Only Alfred (26 HP) and Tina (48 HP) survive. The checksum stops at victory because the return walks differ.
 
-`go test -run 'SokalCommission|TowerCampaign' -v` runs the keyboard replays. The winning Go replay continues through the ending from `final5.dax` and returns to the clerk for the reward. Enter skips the current animation. A separate Go replay uses the original slot B party to free Sokal Keep and collect its reward. None of the replays sets quest flags or overrides battle outcomes.
+`go test ./internal/engine -run 'SokalCommission|TowerCampaign' -v` runs the keyboard replays. The winning Go replay continues through the ending from `final5.dax` and returns to the clerk for the reward. Enter skips the current animation. A separate Go replay uses the original slot B party to free Sokal Keep and collect its reward. None of the replays sets quest flags or overrides battle outcomes.
 
-`go test -run TestLevelOneCampaign -count=1` plays from creation through liberation without loading a save. Six human fighters use Modify during creation, buy their starting equipment, free Sokal Keep, clear the Slums and train to level eight. The replay uses 992 arena wins selected by trying legal inputs with seed 42. It switches from Quick to manual control for the tower. All six survive and collect the clerk's reward. A second branch tests defeat at the Keep.
+`go test ./internal/engine -run TestLevelOneCampaign -count=1` plays from creation through liberation without loading a save. Six human fighters use Modify during creation, buy their starting equipment, free Sokal Keep, clear the Slums and train to level eight. The replay uses 992 arena wins selected by trying legal inputs with seed 42. It switches from Quick to manual control for the tower. All six survive and collect the clerk's reward. A second branch tests defeat at the Keep.
 
 DOS comparisons use matching saves between segments. They cover the Keep, all 25 Slums victories, selected patrols and duels, all 4,251 rolls at Stojanow Gate and all 5,903 rolls from the tower stairs through the clerk. They do not cover every duel or side quest. Go pools treasure that DOS lets the player leave behind, which can change encumbrance. Random treasure, sound timing and status effects remain approximate or incomplete. Some menus and long text use layouts that differ from DOS.
 
