@@ -158,6 +158,19 @@ func TestAIBreathReflection(t *testing.T) {
 	}
 }
 
+func TestObliqueBreathReflection(t *testing.T) {
+	// In the tower, aiming northeast starts the bolt at (29,12).
+	// It hits the wall at (32,10), then Carl on the return leg.
+	dragon := &Actor{X: 27, Y: 13, HP: 80, MaxHP: 80, Size: 4}
+	b, carl := missileBattle(dragon)
+	carl.X, carl.Y, carl.Saves[3] = 28, 12, 21
+	b.field[10][32] = 6
+	b.breathBolt(dragon, &Actor{X: 28, Y: 11})
+	if carl.HP != 20 {
+		t.Fatalf("expected one reflected hit, got %d HP", carl.HP)
+	}
+}
+
 func TestAIPetrification(t *testing.T) {
 	a := &Actor{HP: 20, Enemy: true}
 	b, p := missileBattle(a)

@@ -108,12 +108,17 @@ func (b *Battle) breathBolt(a, t *Actor) {
 		y++
 	}
 	b.animate(a, &Actor{X: x, Y: y}, 6)
+	// The line starts at the first square outside the footprint. Its
+	// slope uses that square's offset from the caster, not the signs.
+	w, h := absInt(x-a.X), absInt(y-a.Y)
+	err := w - h
 	var last *Actor
 	left, cost := 20, 0
 	for left > 0 && inBattle(x, y) && b.field[y][x] != 0 {
 		end := cost >= left
 		if !b.field.open(x, y) {
 			dx, dy = -dx, -dy
+			err = w - h
 			last = nil
 			left, cost = left-cost, 0
 		} else if hit := b.at(x, y); hit != nil && (hit != last || end) {
@@ -124,8 +129,19 @@ func (b *Battle) breathBolt(a, t *Actor) {
 		if end {
 			break
 		}
-		x, y = x+dx, y+dy
-		cost += 2 + absInt(dx*dy)
+		e := 2 * err
+		if e >= -h {
+			x += dx
+			err -= h
+		}
+		if e <= w {
+			y += dy
+			err += w
+		}
+		cost += 2
+		if e >= -h && e <= w {
+			cost++
+		}
 	}
 }
 
