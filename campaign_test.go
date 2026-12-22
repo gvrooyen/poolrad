@@ -32,6 +32,10 @@ func walk(t *testing.T, g *game, route string, respond func(*game) string) {
 				route = route[1:]
 				return "l"
 			}
+			if route[0] == 'R' {
+				route = route[1:]
+				return "e" // encamp
+			}
 			turn := (strings.IndexByte("NESW", route[0]) - d) & 3
 			if turn == 0 {
 				route = route[1:]
@@ -79,7 +83,12 @@ func levelOneCampaign(t *testing.T, password string) {
 		route += "WSSSWNNNNNENWESWWWWN!SWWSWWNWWNNEEE!WSWWSWWNNWWESWSNENESSEESSWN!"
 		route += "SEENEENEEEEEESSSSSENNNEEEEEEEEESSSSSSSE" + // sell the spoils
 			"WNNNNNNNNWWNEEENNSSWWWSEESSSSSSSSSWENNNNNNNNWWWWWWWW!" // train and rest
-		route += "WSSSWNNNNNWWWWWSSSSSWWWSWWWWWNNNEWSSSEESSSE"
+		route += "WSSSWNNNNNWWWWWSSSSSWWWSWWWWWNNNEWSSSEESSSE!"
+		route += "RWNNNEEEESSSSWWWWSSWSWN!" // rest before the trolls
+		route += "SENENNEEEENNNNWNEEENNNNNEEEEESSSSSENNNEEEEENEENEEENN" + // school
+			"SSWWWSEESSSSSSSSSWENNNNNNNNWWNWWSWWWWWW" + // inn
+			"WSSSWNNNNNWWWWWSSSSSWWWSESSSSSSEENNESSENNEENEE!SE!" // last fight
+		route += "WNWWSWWSSWNNWSSWWNNNNNNWNEEENNNNNEEEEESSSSSENNNEEEEEESE" // clerk
 		rolls, checksum = 36971, 0x51181bc8
 	}
 	checkpoint := 0
@@ -106,6 +115,24 @@ func levelOneCampaign(t *testing.T, password string) {
 				if dice.state != 0x7823223a || g.goldValue() != 11318 {
 					t.Fatalf("after training: %08x, %d GP", dice.state, g.goldValue())
 				}
+			case 8:
+				checkSlumsRolls(t, dice, 20369, 0xd8a1ce13)
+				checkSlumsParty(t, g, 23, [6]int{9, 17, 27, 22, 15, 22})
+			case 9:
+				checkSlumsRolls(t, dice, 2215, 0x3474ed8c)
+				checkSlumsParty(t, g, 24, [6]int{0, 10, 0, 2, 21, 24})
+				for i, name := range []string{"Short Sword", "Fauchard", "Jo Stick"} {
+					if it := g.Loot[len(g.Loot)-3+i]; it.Name() != name || it.Price() != []int{4000, 4000, 2000}[i] {
+						t.Fatalf("unexpected troll treasure: %s %d GP", it.Name(), it.Price())
+					}
+				}
+			case 10:
+				if dice.state != 0xe2de215b {
+					t.Fatal("unexpected seed before final Slums fight")
+				}
+			case 11:
+				checkSlumsRolls(t, dice, 1583, 0xa464b82c)
+				checkSlumsParty(t, g, 254, [6]int{25, 32, 28, 38, 27, 34})
 			default:
 				t.Fatalf("unexpected Slums count %d", g.Mem[0x4abb])
 			}
@@ -114,6 +141,11 @@ func levelOneCampaign(t *testing.T, password string) {
 		}
 		if keys == "" && slices.Contains(g.options, "Rest") {
 			keys = "ry" + strings.Repeat("i", 70) + "re"
+			if checkpoint == 8 {
+				keys = "ry" + strings.Repeat("i", 30) + "re"
+			} else if checkpoint == 9 {
+				keys = "ry" + strings.Repeat("i", 70) + "h" + strings.Repeat("i", 16) + "re"
+			}
 		}
 		if keys == "" && slices.Contains(g.options, "Sell") && checkpoint == 6 {
 			keys = "vl"
@@ -141,9 +173,15 @@ func levelOneCampaign(t *testing.T, password string) {
 			}
 		} else if g.Area == 20 && slices.Contains(g.options, "Combat") {
 			return "c"
+		} else if slices.Contains(g.options, "ATTACK") {
+			return "a"
 		} else if g.Area == 11 && (strings.Contains(g.text, "DUEL?") || strings.Contains(g.text, "PARTNER")) {
 			return "n"
 		} else if slices.Contains(g.options, "Train") {
+			if checkpoint == 9 {
+				keys = "nnty.nty.nty.e"
+				return "n"
+			}
 			if checkpoint == 6 {
 				keys = strings.Repeat("y.nt", 5) + "y.e"
 				return "t"
@@ -172,8 +210,9 @@ func levelOneCampaign(t *testing.T, password string) {
 		checkFirstPromotion(t, g, dice, password, rolls, checksum)
 		return
 	}
-	checkSlumsRolls(t, dice, 20369, 0xd8a1ce13)
-	checkSlumsParty(t, g, 23, [6]int{9, 17, 27, 22, 15, 22})
+	if g.Area != 8 || g.Mem[0x4abb] != 255 || g.Mem[0x4ac1] != 2 || g.goldValue() != 9287 {
+		t.Fatalf("Slums reward: area %d, flag %d, progress %d, %d GP", g.Area, g.Mem[0x4abb], g.Mem[0x4ac1], g.goldValue())
+	}
 }
 
 func checkSlumsParty(t *testing.T, g *game, wins int, health [6]int) {

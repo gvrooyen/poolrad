@@ -336,7 +336,7 @@ func (b *Battle) spellDamage(a, t *Actor, id, damage int) {
 	if (id == 47 || id == 51) && b.saves(a, t, 4, bonus) {
 		damage /= 2
 	}
-	b.hurt(a, t, damage)
+	b.applyDamage(a, t, damage, id == 9 || id == 47)
 	if t.HP > 0 {
 		playSound(3)
 		b.effect(t, 9)

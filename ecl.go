@@ -406,6 +406,8 @@ func (g *game) run(vector int) {
 				for _, it := range items(record("item", g.disk(), id)) {
 					g.stock = append([]Item{it}, g.stock...)
 				}
+			} else if id < 255 {
+				g.randomTreasure(id - 128)
 			}
 		case 0x28:
 			g.rob(x != 0, y)

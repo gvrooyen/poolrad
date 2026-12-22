@@ -74,7 +74,7 @@ func (b *Battle) breathDamage(a, t *Actor, damage int) {
 	if saved {
 		damage /= 2
 	}
-	b.hurt(a, t, damage)
+	b.applyDamage(a, t, damage, !a.Traits[88])
 }
 
 // GAME.OVR 117da stores the adjusted percentage in a byte before the
@@ -227,9 +227,9 @@ func (b *Battle) weaponHit(a, t *Actor, damage int, ranged bool) {
 		if t.active(24) {
 			d /= 2
 		}
-		b.hurt(a, t, d)
+		b.applyDamage(a, t, d, true)
 	case a.Traits[80]:
-		b.hurt(a, t, b.roll(1, 4))
+		b.applyDamage(a, t, b.roll(1, 4), true)
 	case a.Traits[87]:
 		t.Effects[40] = enchantment{Minutes: 14400, Power: a.Level}
 	}

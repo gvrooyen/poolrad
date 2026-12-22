@@ -43,6 +43,7 @@ type Actor struct {
 	remaining, hitBonus               int
 	usedTurn                          bool
 	recovery                          int
+	regenDelay, reviveDelay           int
 	casting, priority                 int
 	readingScroll                     bool
 	castTarget                        *Actor
@@ -271,6 +272,20 @@ func (b *Battle) next() {
 			}
 			hp, total := 0, 0
 			for _, a := range b.Actors {
+				if a.regenDelay > 0 {
+					a.regenDelay--
+					a.Traits[98] = a.regenDelay == 0
+				}
+				if a.reviveDelay > 0 {
+					a.reviveDelay--
+					if a.reviveDelay == 0 {
+						if b.fits(a, image.Pt(a.X, a.Y)) {
+							a.HP, a.bleeding, a.Dead = a.MaxHP, 0, false
+						} else {
+							a.reviveDelay = 1
+						}
+					}
+				}
 				if a.Enemy {
 					total += a.MaxHP
 					if !a.ran {
@@ -430,6 +445,10 @@ func (b *Battle) attackMelee(a, t *Actor, left *[2]int, leaving bool) bool {
 }
 
 func (b *Battle) hurt(a, t *Actor, damage int) {
+	b.applyDamage(a, t, damage, false)
+}
+
+func (b *Battle) applyDamage(a, t *Actor, damage int, fireOrAcid bool) {
 	if damage == 0 {
 		playSound(9)
 		b.Log = a.Name + "\nattacks\n" + t.Name + "\nand misses"
@@ -439,6 +458,9 @@ func (b *Battle) hurt(a, t *Actor, damage int) {
 		return
 	}
 	playSound(7)
+	if t.Traits[101] && !t.Traits[98] && t.regenDelay == 0 {
+		t.regenDelay = 3
+	}
 	t.hitThisRound = true
 	t.Sleeping = 0
 	t.removeMagic(21)
@@ -461,6 +483,9 @@ func (b *Battle) hurt(a, t *Actor, damage int) {
 		b.show("result")
 	}
 	if t.HP == 0 {
+		if t.Traits[100] && !fireOrAcid {
+			t.reviveDelay = b.roll(3, 6)
+		}
 		t.initiative = 0
 		t.Dead = over >= 10
 		b.Log += "\n" + t.Name + " goes down"
