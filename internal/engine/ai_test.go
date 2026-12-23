@@ -1,13 +1,17 @@
 package engine
 
-import "testing"
+import (
+	"testing"
+
+	"pool/internal/model"
+)
 
 func TestGiantPatrolTargetOrder(t *testing.T) {
 	// Finn's second turn in the castle patrol. Both giants extend south
 	// into melee range. DOS rolls 2 on a d2 and strikes the western one.
-	finn := &Actor{HP: 34, X: 24, Y: 9}
-	west := &Actor{HP: 30, Enemy: true, Size: 2, X: 23, Y: 7}
-	east := &Actor{HP: 14, Enemy: true, Size: 2, X: 25, Y: 7}
+	finn := &Actor{Character: model.Character{HP: 34, X: 24, Y: 9}}
+	west := &Actor{Character: model.Character{HP: 30, Enemy: true, Size: 2, X: 23, Y: 7}}
+	east := &Actor{Character: model.Character{HP: 14, Enemy: true, Size: 2, X: 25, Y: 7}}
 	b := Battle{Actors: []*Actor{finn, west, east}}
 	if got := b.opponents(finn, 1, true); len(got) != 2 || got[1] != west {
 		t.Fatal("giant patrol should sort northeast before northwest")
@@ -17,10 +21,10 @@ func TestGiantPatrolTargetOrder(t *testing.T) {
 func TestEttinBehindWall(t *testing.T) {
 	// At Stojanow Gate Bart can see the ettin's upper square but
 	// the lower square, one half-step nearer, is behind a wall.
-	bart := &Actor{HP: 63, X: 24, Y: 11}
+	bart := &Actor{Character: model.Character{HP: 63, X: 24, Y: 11}}
 	b, ettin := missileBattle(bart)
 	ettin.X, ettin.Y, ettin.Size = 21, 8, 2
-	mage := &Actor{HP: 18, Enemy: true, X: 23, Y: 7}
+	mage := &Actor{Character: model.Character{HP: 18, Enemy: true, X: 23, Y: 7}}
 	b.Actors = append(b.Actors, mage)
 	b.field[10][22] = 6
 	if got := b.opponents(bart, 4, false); len(got) != 2 || got[0] != mage {
@@ -36,7 +40,7 @@ func TestMirrorImageWeaponHit(t *testing.T) {
 	b, mage := missileBattle(a)
 	r := &recordedDice{state: 42}
 	b.rng = r
-	mage.Effects[32] = enchantment{Minutes: 5, Images: 2}
+	mage.Effects[32] = model.Enchantment{Minutes: 5, Images: 2}
 	b.weaponHit(a, mage, 9, false)
 	if len(r.tape) != 4 || r.tape[2] != 3 || mage.HP != 91 || mage.Effects[32].Images != 2 {
 		t.Fatalf("expected a d3 and an unimpeded hit, got %x, %d HP, %d images", r.tape, mage.HP, mage.Effects[32].Images)
@@ -44,9 +48,9 @@ func TestMirrorImageWeaponHit(t *testing.T) {
 }
 
 func TestAITargetRetention(t *testing.T) {
-	a := &Actor{HP: 10}
+	a := &Actor{Character: model.Character{HP: 10}}
 	b, far := missileBattle(a)
-	near := &Actor{HP: 10, Enemy: true, X: 1}
+	near := &Actor{Character: model.Character{HP: 10, Enemy: true, X: 1}}
 	b.Actors = append(b.Actors, near)
 	// The first d2 in this fixture is 2. The nearer target sorts first.
 	if b.findTarget(a, 10, true, false) != far {
@@ -57,14 +61,14 @@ func TestAITargetRetention(t *testing.T) {
 		t.Fatal("only a fresh pick should enforce range and sight")
 	}
 	near.ran = true
-	far.Effects[30] = enchantment{Minutes: 5}
+	far.Effects[30] = model.Enchantment{Minutes: 5}
 	if b.findTarget(a, 10, false, true) != nil || b.findTarget(a, 255, true, false) != far {
 		t.Fatal("only the pursuit fallback may ignore terrain and invisibility")
 	}
 }
 
 func TestAIMovement(t *testing.T) {
-	a := &Actor{HP: 10, X: 5, Y: 5}
+	a := &Actor{Character: model.Character{HP: 10, X: 5, Y: 5}}
 	b, foe := missileBattle(a)
 	for _, c := range [][3]int{{1, -3, 0}, {2, 1, 2}, {-3, 1, 5}} {
 		foe.X, foe.Y = a.X+c[0], a.Y+c[1]
@@ -104,7 +108,7 @@ func TestAIMovement(t *testing.T) {
 }
 
 func TestAIMorale(t *testing.T) {
-	a := &Actor{HP: 5, MaxHP: 10, Enemy: true, Morale: 255, Move: 6}
+	a := &Actor{Character: model.Character{HP: 5, MaxHP: 10, Enemy: true, Morale: 255, Move: 6}}
 	b, foe := missileBattle(a)
 	b.morale, b.strength, foe.Move = 40, 60, 6
 	if b.checkMorale(a) {
@@ -146,7 +150,7 @@ func TestAISweep(t *testing.T) {
 }
 
 func TestAIBreathReflection(t *testing.T) {
-	a := &Actor{HP: 40, MaxHP: 40, Size: 4, breaths: 3}
+	a := &Actor{Character: model.Character{HP: 40, MaxHP: 40, Size: 4}, breaths: 3}
 	b, foe := missileBattle(a)
 	a.aiTarget, b.Round, b.field[0][4] = foe, 1, 6
 	foe.Saves[3] = 21
@@ -161,18 +165,18 @@ func TestAIBreathReflection(t *testing.T) {
 func TestObliqueBreathReflection(t *testing.T) {
 	// In the tower, aiming northeast starts the bolt at (29,12).
 	// It hits the wall at (32,10), then Carl on the return leg.
-	dragon := &Actor{X: 27, Y: 13, HP: 80, MaxHP: 80, Size: 4}
+	dragon := &Actor{Character: model.Character{X: 27, Y: 13, HP: 80, MaxHP: 80, Size: 4}}
 	b, carl := missileBattle(dragon)
 	carl.X, carl.Y, carl.Saves[3] = 28, 12, 21
 	b.field[10][32] = 6
-	b.breathBolt(dragon, &Actor{X: 28, Y: 11})
+	b.breathBolt(dragon, &Actor{Character: model.Character{X: 28, Y: 11}})
 	if carl.HP != 20 {
 		t.Fatalf("expected one reflected hit, got %d HP", carl.HP)
 	}
 }
 
 func TestAIPetrification(t *testing.T) {
-	a := &Actor{HP: 20, Enemy: true}
+	a := &Actor{Character: model.Character{HP: 20, Enemy: true}}
 	b, p := missileBattle(a)
 	*p = *party()[0]
 	a.Traits[83], a.aiTarget, p.Saves[1] = true, p, 21

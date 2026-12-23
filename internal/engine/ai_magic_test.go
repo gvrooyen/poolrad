@@ -30,7 +30,7 @@ func TestAIMagicTable(t *testing.T) {
 
 func TestAIMagicPasses(t *testing.T) {
 	for seed := int64(1); seed <= 32; seed++ {
-		a := &Actor{HP: 10, Mage: 3, Morale: 128, priority: 8, Spells: [21]byte{0x80 + 47, 0, 42, 42, 5}}
+		a := &Actor{Character: model.Character{HP: 10, Mage: 3, Morale: 128, Spells: [21]byte{0x80 + 47, 0, 42, 42, 5}}, priority: 8}
 		b, _ := missileBattle(a)
 		b.noMagic = true // suppresses items, not spells
 		rng := rand.New(rand.NewSource(seed))
@@ -58,7 +58,7 @@ func TestAIMagicPasses(t *testing.T) {
 }
 
 func TestAIMagicGates(t *testing.T) {
-	a := &Actor{HP: 10, Spells: [21]byte{21}}
+	a := &Actor{Character: model.Character{HP: 10, Spells: [21]byte{21}}}
 	b, target := missileBattle(a)
 	rng := rand.New(rand.NewSource(1))
 	b.rng = rng
@@ -82,9 +82,9 @@ func TestAIMagicGates(t *testing.T) {
 }
 
 func TestAIMagicPatient(t *testing.T) {
-	a := &Actor{X: 3, Y: 3, HP: 20, MaxHP: 20}
-	n, e := &Actor{X: 3, Y: 2, HP: 7, MaxHP: 10}, &Actor{X: 4, Y: 3, HP: 7, MaxHP: 30}
-	body := &Actor{X: 3, Y: 4, Enemy: true}
+	a := &Actor{Character: model.Character{X: 3, Y: 3, HP: 20, MaxHP: 20}}
+	n, e := &Actor{Character: model.Character{X: 3, Y: 2, HP: 7, MaxHP: 10}}, &Actor{Character: model.Character{X: 4, Y: 3, HP: 7, MaxHP: 30}}
+	body := &Actor{Character: model.Character{X: 3, Y: 4, Enemy: true}}
 	b := &Battle{Actors: []*Actor{a, e, n, body}}
 	b.field[4][3] = 31
 	if b.aiPatient(a) != n {
@@ -101,7 +101,7 @@ func TestAIMagicPatient(t *testing.T) {
 }
 
 func TestAIMagicCureAbort(t *testing.T) {
-	a := &Actor{HP: 12, MaxHP: 12, Spells: [21]byte{3}}
+	a := &Actor{Character: model.Character{HP: 12, MaxHP: 12, Spells: [21]byte{3}}}
 	b, target := missileBattle(a)
 	if b.aiAccept(a, 3, 1) {
 		t.Fatal("no patient or adjacent enemy")
@@ -117,14 +117,14 @@ func TestAIMagicCureAbort(t *testing.T) {
 }
 
 func TestAIMagicArea(t *testing.T) {
-	a := &Actor{HP: 10, Mage: 6, Morale: 255, Spells: [21]byte{47}}
+	a := &Actor{Character: model.Character{HP: 10, Mage: 6, Morale: 255, Spells: [21]byte{47}}}
 	b, target := missileBattle(a)
 	b.outdoors = true
 	target.X = 10
 	if !b.aiAccept(a, 47, 7) {
 		t.Fatal("a single safe target suffices")
 	}
-	other := &Actor{X: 3, HP: 10, Enemy: true}
+	other := &Actor{Character: model.Character{X: 3, HP: 10, Enemy: true}}
 	b.Actors = append(b.Actors, other)
 	if b.aiAccept(a, 47, 7) || !b.aiAccept(a, 51, 7) {
 		t.Fatal("one unsafe centre rejects Fireball (radius 3 even outdoors), not Bolt")
@@ -141,13 +141,14 @@ func TestAIMagicArea(t *testing.T) {
 }
 
 func TestAIMagicItemThenTurn(t *testing.T) {
-	a := &Actor{HP: 10, Cleric: 4, hitThisRound: true, Items: []model.Item{
+	a := &Actor{Character: model.Character{HP: 10, Cleric: 4, Items: []model.Item{
 		{0x2e: 61, 0x34: 1, 0x3d: 21},
 		{0x2e: 78, 0x34: 1, 0x3d: 21, 0x3e: 128},
 		{0x2e: 78, 0x3d: 21},
 		{0x2e: 78, 0x34: 1, 0x3c: 2, 0x3d: 84},
 		{0x2e: 78, 0x34: 1, 0x3c: 2, 0x3d: 84},
-	}}
+	}}, hitThisRound: true,
+	}
 	b, target := missileBattle(a)
 	target.Undead, target.Saves[0] = 1, 21
 	if !b.autoMagic(a) || a.usedTurn || !target.helpless() || a.Items[3][0x3c] != 1 || a.Items[4][0x3c] != 2 {
@@ -163,8 +164,9 @@ func TestAIMagicItemThenTurn(t *testing.T) {
 }
 
 func TestAIMagicItemPreemptsQueue(t *testing.T) {
-	a := &Actor{HP: 10, casting: 47, autoCast: true, Spells: [21]byte{47},
-		Items: []model.Item{{0x2e: 78, 0x34: 1, 0x3c: 1, 0x3d: 47}}}
+	a := &Actor{Character: model.Character{HP: 10, Spells: [21]byte{47},
+		Items: []model.Item{{0x2e: 78, 0x34: 1, 0x3c: 1, 0x3d: 47}}}, casting: 47, autoCast: true,
+	}
 	b, target := missileBattle(a)
 	target.X = 5
 	if !b.autoMagic(a) || len(a.Items) != 0 || target.HP == 100 || a.casting != 0 || a.countSpell(47) != 1 {
@@ -173,7 +175,7 @@ func TestAIMagicItemPreemptsQueue(t *testing.T) {
 }
 
 func TestAIMagicHoldPicks(t *testing.T) {
-	a := &Actor{HP: 10, Cleric: 4, Spells: [21]byte{23}}
+	a := &Actor{Character: model.Character{HP: 10, Cleric: 4, Spells: [21]byte{23}}}
 	b, first := missileBattle(a)
 	first.Saves[4] = 21
 	second := *first

@@ -234,7 +234,7 @@ func (g *game) field(c canvas) {
 				pic = picture("cpic", g.disk(), a.Icon, 0)
 			}
 		} else {
-			pic = a.Look.pose(b.pose.action == a)
+			pic = combatIcon(a.Look, b.pose.action == a)
 		}
 		if a == focus && !b.Done {
 			for p := range cellsOf(r) {

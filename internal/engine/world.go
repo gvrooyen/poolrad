@@ -1,10 +1,7 @@
 package engine
 
 import (
-	"encoding/gob"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"pool/internal/audio"
@@ -19,30 +16,9 @@ const (
 	base      = 0x9900
 )
 
-type World struct {
-	Mem            [65536]uint16
-	Area, Selected int
-	Walls          [3]int
-	Geo            []byte
-	Party          []*Actor
-	Money          [7]int
-	Loot           []model.Item
-	Combat         *combatReplay
-}
+type World = model.World[Actor]
 
 type diceSource interface{ Intn(int) int }
-
-// Turbo Pascal Random(word), START.EXE 6bf4 and 6c43. This version
-// takes the remainder of the high word, even for non-power-of-two dice.
-type dosRandom uint32
-
-func (s *dosRandom) Intn(n int) int {
-	*s = *s*0x08088405 + 1
-	if n == 0 {
-		return 0
-	}
-	return int(*s>>16) % n
-}
 
 type game struct {
 	World
@@ -69,7 +45,7 @@ type game struct {
 }
 
 func newGame(seed int64, show func(*game) string) *game {
-	state := dosRandom(seed)
+	state := model.Random(seed)
 	g := &game{rng: &state, show: show, speed: 4}
 	g.setParty(party())
 	g.Mem[block] = 3
@@ -257,70 +233,6 @@ func (g *game) say(s string) {
 	}
 }
 
-func (g *game) save(file string) error {
-	w := &g.World
-	if g.fight != nil {
-		if g.origin == nil {
-			return fmt.Errorf("no encounter checkpoint")
-		}
-		w = g.origin
-		w.Combat.End = *g.rng.(*dosRandom)
-	}
-	dir := filepath.Dir(file)
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
-	}
-	// Write beside the destination so a failed encode cannot spoil a save.
-	f, err := os.CreateTemp(dir, ".phlan-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	err = gob.NewEncoder(f).Encode(w)
-	closeErr := f.Close()
-	if err != nil {
-		return err
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	return os.Rename(f.Name(), file)
-}
-func (g *game) restore(file string) error {
-	f, err := os.Open(file)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	var w World
-	if err = gob.NewDecoder(f).Decode(&w); err != nil {
-		return err
-	}
-	outside := w.Area >= 25 && w.Area <= 27 && w.Mem[0x49e6] == 0
-	if w.Selected < 0 || w.Selected >= len(w.Party) || !outside && len(w.Geo) != 1026 || w.Mem[base] != 1 {
-		return fmt.Errorf("invalid save")
-	}
-	for i, a := range w.Party {
-		if a == nil {
-			return fmt.Errorf("invalid party")
-		}
-		if a.Levels == [8]int{} && a.Class < 8 {
-			a.Levels[a.Class] = a.Level
-			if i < len(g.Party) && g.Party[i].Name == a.Name {
-				a.Look = g.Party[i].Look
-			}
-		}
-	}
-	if w.Combat != nil && !validReplay(&w) {
-		return fmt.Errorf("incompatible combat save")
-	}
-	if g.fight != nil {
-		// Leave the old ECL and combat stacks before replacing their world.
-		panic(loadWorld{&w})
-	}
-	g.resume(w)
-	return nil
-}
 func (g *game) resume(w World) {
 	g.World = w
 	g.fight, g.origin, g.sheet = nil, nil, nil

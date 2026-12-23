@@ -1,9 +1,13 @@
 package engine
 
 import (
+	"encoding/gob"
 	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
+
+	"pool/internal/model"
 )
 
 func TestAreaEntry(t *testing.T) {
@@ -57,12 +61,33 @@ func TestSaveRestore(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "test.gob")
 	g.Mem[0x4abb] = 17
 	g.Party[0].HP = 12
-	g.Party[4].Effects[19] = enchantment{Minutes: 13, Power: 4}
+	g.Party[4].Effects[19] = model.Enchantment{Minutes: 13, Power: 4}
 	g.Party[4].Spells[0] = 128 | 15
 	g.Geo[770] = 43
 	if err := g.save(file); err != nil {
 		t.Fatal(err)
 	}
+	// A round trip through the current engine alone would miss a change to
+	// the flat actor layout that older builds expect in their party records.
+	var legacy struct {
+		Party []struct {
+			Name  string
+			HP    int
+			Items [][63]byte
+		}
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := gob.NewDecoder(f).Decode(&legacy); err != nil {
+		t.Fatal(err)
+	}
+	if len(legacy.Party) != len(g.Party) || legacy.Party[0].Name != g.Party[0].Name || legacy.Party[0].HP != 12 || len(legacy.Party[0].Items) != len(g.Party[0].Items) {
+		t.Fatal("save no longer exposes the original party fields")
+	}
+
 	restored := newGame(99, func(*game) string { return "enter" })
 	if e := restored.restore(file); e != nil {
 		t.Fatal(e)

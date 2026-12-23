@@ -58,7 +58,7 @@ func TestPlayableClasses(t *testing.T) {
 			for gender := range 2 {
 				a := g.newHero(race, gender, class, 4)
 				g.rollHero(a)
-				if a.HP < 1 || a.HP != a.MaxHP || a.Level != 1 || a.XP != 0 || a.ClassMask == 0 || a.Look.pose(true) == nil || a.Money[3] == 0 || a.Attacks[0] != 2 {
+				if a.HP < 1 || a.HP != a.MaxHP || a.Level != 1 || a.XP != 0 || a.ClassMask == 0 || combatIcon(a.Look, true) == nil || a.Money[3] == 0 || a.Attacks[0] != 2 {
 					t.Fatal("invalid start", race, class, gender)
 				}
 				if a.Race == 5 && gender == 1 && a.Stats[0] > 14 {
@@ -101,8 +101,8 @@ func TestVictoryExperience(t *testing.T) {
 	f.Stats[0] = 16
 	m := g.newHero(4, 0, 9, 0)
 	m.HP = 3
-	enemy := &Actor{Enemy: true, Reward: 30, Money: [7]int{3: 10}, Items: []model.Item{{0x32: 1, 0x34: 1, 0x3a: 1}}}
-	b := Battle{Actors: []*Actor{f, m, enemy, {HP: 0}, {Enemy: true, ran: true, Reward: 500}}, coins: [7]int{4: 2}}
+	enemy := &Actor{Character: model.Character{Enemy: true, Reward: 30, Money: [7]int{3: 10}, Items: []model.Item{{0x32: 1, 0x34: 1, 0x3a: 1}}}}
+	b := Battle{Actors: []*Actor{f, m, enemy, {Character: model.Character{HP: 0}}, {Character: model.Character{Enemy: true, Reward: 500}, ran: true}}, coins: [7]int{4: 2}}
 	b.next()
 	// 450 XP divided by two conscious heroes, then +10% or /3.
 	if f.XP != 247 || m.XP != 75 || len(b.loot) != 1 || b.loot[0][0x34] != 0 {

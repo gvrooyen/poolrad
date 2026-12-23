@@ -6,6 +6,8 @@ import (
 	"image"
 	"math/rand"
 	"testing"
+
+	"pool/internal/model"
 )
 
 func TestGuardAndWithdrawal(t *testing.T) {
@@ -41,10 +43,10 @@ func TestGuardAndWithdrawal(t *testing.T) {
 }
 
 func TestManualSecondSwing(t *testing.T) {
-	a := &Actor{HP: 20, X: 2, THAC0: 1, Attacks: [2]int{3}, Dice: [2]int{1}, Sides: [2]int{1}}
+	a := &Actor{Character: model.Character{HP: 20, X: 2, THAC0: 1, Attacks: [2]int{3}, Dice: [2]int{1}, Sides: [2]int{1}}}
 	b, first := missileBattle(a)
 	b.Round, b.Moves, first.HP = 2, 12, 1
-	second := &Actor{HP: 10, AC: 10, X: 2, Y: 1, Enemy: true, initiative: 1}
+	second := &Actor{Character: model.Character{HP: 10, AC: 10, X: 2, Y: 1, Enemy: true}, initiative: 1}
 	b.Actors = append(b.Actors, second)
 	b.Act("right")
 	if first.HP != 0 || b.Turn != 0 || b.Moves != 12 {
@@ -64,7 +66,7 @@ func TestAimAndSwitchWeapon(t *testing.T) {
 		}
 	}
 	b, first := missileBattle(a)
-	second := &Actor{Enemy: true, Y: 4, HP: 100, AC: 30}
+	second := &Actor{Character: model.Character{Enemy: true, Y: 4, HP: 100, AC: 30}}
 	b.Actors = append(b.Actors, second)
 	keys := []string{"n", "e", "n", "t"}
 	g := game{fight: b, show: func(*game) string {
@@ -184,7 +186,7 @@ func TestCombatRecords(t *testing.T) {
 }
 
 type recordedDice struct {
-	state dosRandom
+	state model.Random
 	tape  []byte
 }
 
@@ -208,7 +210,7 @@ func TestOgreRoom(t *testing.T) {
 	// from seed 42. The two LOAD_MONSTER records roll ten d6.
 	dice := &recordedDice{state: 0xe0a11820}
 	g.rng = dice
-	g.Party[0].Effects[1] = enchantment{Minutes: 60}
+	g.Party[0].Effects[1] = model.Enchantment{Minutes: 60}
 	rounds := 0
 	started, won := false, false
 	g.show = func(g *game) string {

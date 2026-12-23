@@ -3,6 +3,8 @@ package engine
 import (
 	"image"
 	"slices"
+
+	"pool/internal/model"
 )
 
 // START.EXE DS:31FA + 16*id, bytes 13..15. Hostility is independent of
@@ -192,7 +194,7 @@ func (b *Battle) aiItemEffect(a, t *Actor, id int) {
 		if t.active(55) {
 			t.removeMagic(55)
 		} else {
-			t.Effects[48] = enchantment{Minutes: b.roll(5, 4), Power: 12}
+			t.Effects[48] = model.Enchantment{Minutes: b.roll(5, 4), Power: 12}
 		}
 	case 58: // Keoghtum's Ointment
 		if t.Poisoned {
@@ -205,7 +207,7 @@ func (b *Battle) aiItemEffect(a, t *Actor, id int) {
 		}
 	case 59:
 		t.removeMagic(35)
-		t.Effects[35] = enchantment{Minutes: 40 + 10*b.roll(1, 4), Power: 12, Old: t.Stats[0], Percent: t.Stats[6]}
+		t.Effects[35] = model.Enchantment{Minutes: 40 + 10*b.roll(1, 4), Power: 12, Old: t.Stats[0], Percent: t.Stats[6]}
 		t.changeStrength(21, 0)
 	case 60: // Javelin of Lightning: only the first hit gets the extra die.
 		damage := 20 + b.roll(1, 6)
@@ -216,12 +218,12 @@ func (b *Battle) aiItemEffect(a, t *Actor, id int) {
 	case 61: // Wand of Paralyzation skips Hold Person's humanoid test.
 		duration := b.roll(5, 4)
 		if !b.saves(a, t, 0, 0) && !t.Traits[109] {
-			t.Effects[23] = enchantment{Minutes: duration, Power: 12}
+			t.Effects[23] = model.Enchantment{Minutes: duration, Power: 12}
 		}
 	case 62:
 		t.HP = min(t.MaxHP, t.HP+2+b.roll(2, 4))
 	case 63:
-		t.Effects[30] = enchantment{Minutes: 10 * b.roll(2, 10), Power: 12}
+		t.Effects[30] = model.Enchantment{Minutes: 10 * b.roll(2, 10), Power: 12}
 	case 64: // Necklace of Missiles
 		damage := b.roll(2*b.roll(1, 3)+1, 6)
 		for _, victim := range b.area(a, t, 47) {

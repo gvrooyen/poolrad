@@ -8,7 +8,7 @@ var compass = [...]image.Point{{0, -1}, {1, -1}, {1, 0}, {1, 1}, {0, 1}, {-1, 1}
 
 // FUN_56c1_057b tests overlapping cones from the neighbouring square.
 // In particular (-3,+1) points southwest, not west.
-func inCone(a, t *Actor, d int) bool {
+func inCone(a, t image.Point, d int) bool {
 	v := compass[d]
 	x, y := a.X+v.X, a.Y+v.Y
 	if !inBattle(x, y) {
@@ -22,6 +22,10 @@ func inCone(a, t *Actor, d int) bool {
 }
 
 func toward(a, t *Actor) int {
+	return directionTo(image.Pt(a.X, a.Y), image.Pt(t.X, t.Y))
+}
+
+func directionTo(a, t image.Point) int {
 	for d := range compass {
 		if inCone(a, t, d) {
 			return d
@@ -52,7 +56,7 @@ func (b *Battle) opponents(a *Actor, reach int, ignoreTerrain bool) []*Actor {
 				d := 2*max(dx, dy) + min(dx, dy)
 				if d < best.cost && (ignoreTerrain || b.field.clearLine(p, q)) {
 					best.cost = d
-					best.dir = toward(&Actor{X: p.X, Y: p.Y}, &Actor{X: q.X, Y: q.Y})
+					best.dir = directionTo(p, q)
 				}
 			}
 		}

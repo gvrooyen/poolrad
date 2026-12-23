@@ -66,7 +66,7 @@ func TestLevelOneCampaign(t *testing.T) {
 
 func levelOneCampaign(t *testing.T, password string) {
 	g := newGame(42, nil)
-	dice := &recordedDice{state: *g.rng.(*dosRandom)}
+	dice := &recordedDice{state: *g.rng.(*model.Random)}
 	g.rng = dice
 	// Create human fighters and use Modify for STR, DEX, CON and HP.
 	keys := "c"
@@ -268,7 +268,7 @@ func liberationReplay(t *testing.T, dice *recordedDice, free *bool) func(*game) 
 				keys = keys[1:]
 				checkpoint++
 				// DOS checkpoints: Stojanow Gate, its victory, tower stairs.
-				if dice.state != []dosRandom{0x4f95abdc, 0xd2867153, 0x1ec692ef}[checkpoint-1] {
+				if dice.state != []model.Random{0x4f95abdc, 0xd2867153, 0x1ec692ef}[checkpoint-1] {
 					t.Fatalf("checkpoint %d: seed %08x", checkpoint, dice.state)
 				}
 				if checkpoint == 2 && (len(dice.tape) != 4251*4 || crc32.ChecksumIEEE(dice.tape) != 0xc9d85ba2) {
@@ -393,7 +393,7 @@ func towerCampaign(t *testing.T, upgraded bool) {
 		}
 	}
 	g.text = ""
-	dice := &recordedDice{state: *g.rng.(*dosRandom)}
+	dice := &recordedDice{state: *g.rng.(*model.Random)}
 	g.rng = dice
 	route := "W" + "WSSSWNNNNNWWWWWSWWNWWWWWSSWW" + // Slums
 		"WWWWWSWWWWWNWWWWWW" + "WNWNWWNNN" + // Kuto's Well and Podal Plaza

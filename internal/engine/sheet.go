@@ -65,7 +65,7 @@ func (g *game) drawSheet(c canvas) {
 				col = white
 				c.glyphs(32, y, 2, gold, ">")
 			}
-			c.blit(a.Look.pose(false), 56, y-6, 32, 32)
+			c.blit(combatIcon(a.Look, false), 56, y-6, 32, 32)
 			c.glyphs(112, y, 2, col, a.Name)
 			c.glyphs(400, y, 2, green, raceNames[a.Race])
 			c.glyphs(112, y+16, 2, green, classNames[a.Class])
@@ -159,8 +159,8 @@ func (a *Actor) drawStats(c canvas) {
 	c.frame(26, 0, 39, 13)
 	c.blit(picture("head", 3, portraitHeads[l.Head], 0), 448, 16, 176, 80)
 	c.blit(picture("body", 3, portraitBodies[l.Body], 0), 448, 96, 176, 96)
-	c.blit(l.pose(false), 448, 224, 72, 72)
-	c.blit(l.pose(true), 544, 224, 72, 72)
+	c.blit(combatIcon(l, false), 448, 224, 72, 72)
+	c.blit(combatIcon(l, true), 544, 224, 72, 72)
 	name := a.Name
 	if name == "" {
 		name = "New character"

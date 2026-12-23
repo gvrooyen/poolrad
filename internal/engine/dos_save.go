@@ -52,7 +52,7 @@ func dosActor(ch, inventory, effects []byte) (*Actor, error) {
 			if minutes == 0 {
 				minutes = -1
 			}
-			p.Effects[id] = enchantment{Minutes: minutes, Power: int(effects[3])}
+			p.Effects[id] = model.Enchantment{Minutes: minutes, Power: int(effects[3])}
 		}
 		effects = effects[9:]
 	}

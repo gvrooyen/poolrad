@@ -3,6 +3,8 @@ package engine
 import (
 	"image"
 	"testing"
+
+	"pool/internal/model"
 )
 
 func TestDeployRanks(t *testing.T) {
@@ -17,7 +19,7 @@ func TestDeployRanks(t *testing.T) {
 		g.Mem[posX], g.Mem[posY], g.Mem[direction], g.Mem[0x6dc1] = 8, 8, uint16(facing), 1
 		var actors []*Actor
 		for i := range 14 {
-			actors = append(actors, &Actor{HP: 1, Enemy: i < 6, Guarding: true, Sleeping: 3, initiative: 5})
+			actors = append(actors, &Actor{Character: model.Character{HP: 1, Enemy: i < 6, Guarding: true, Sleeping: 3}, initiative: 5})
 		}
 		g.Party, g.enemies = actors[:6], actors[6:]
 		var b Battle
@@ -44,8 +46,9 @@ func TestDeployRanks(t *testing.T) {
 func TestDeployGEO(t *testing.T) {
 	var g game
 	g.Area, g.Geo = 20, library.Record("geo", 2, 20)
-	g.Party = []*Actor{{HP: 1}, {HP: 1}}
-	g.enemies = []*Actor{{HP: 1}}
+	g.Party = []*Actor{{Character: model.Character{HP: 1}}, {Character: model.Character{HP: 1}}}
+	g.enemies = []*Actor{{Character: model.Character{HP: 1}}}
+
 	// Dead end open only east: the party does not skip the second line.
 	g.Mem[posX], g.Mem[posY], g.Mem[direction] = 1, 6, 1
 	var b Battle
@@ -76,7 +79,7 @@ func TestDeployRingOrder(t *testing.T) {
 	f[14][19], f[15][19] = floor, floor
 	var g game
 	g.Mem[posX], g.Mem[posY] = 12, 7
-	g.Party = []*Actor{{HP: 1}}
+	g.Party = []*Actor{{Character: model.Character{HP: 1}}}
 	g.deploy(&Battle{field: f})
 	if a := g.Party[0]; a.X != 31 || a.Y != 16 {
 		t.Fatalf("expected rear ring, got %d,%d", a.X, a.Y)

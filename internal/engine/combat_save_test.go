@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"pool/internal/model"
 )
 
 func TestCombatSaves(t *testing.T) {
@@ -15,7 +17,7 @@ func TestCombatSaves(t *testing.T) {
 	opening := tour + clerk + strings.TrimSuffix(slums, "t")
 	var aim, turn []byte
 	var final World
-	var seed dosRandom
+	var seed model.Random
 	// Each run uses the preceding run's captures or saves.
 	play := func(start int64, keys string, actions ...string) {
 		t.Helper()
@@ -76,8 +78,8 @@ func TestCombatSaves(t *testing.T) {
 			t.Fatalf("wins %d, Slums count %d", wins, g.Mem[0x4abb])
 		}
 		if final.Party == nil {
-			final, seed = g.World, *g.rng.(*dosRandom)
-		} else if seed != *g.rng.(*dosRandom) || !reflect.DeepEqual(final, g.World) {
+			final, seed = g.World, *g.rng.(*model.Random)
+		} else if seed != *g.rng.(*model.Random) || !reflect.DeepEqual(final, g.World) {
 			t.Fatal("world or random state diverged after victory")
 		}
 	}

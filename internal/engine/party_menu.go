@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"pool/internal/model"
 )
 
 type characterSheet struct {
@@ -176,7 +178,7 @@ func (g *game) readInput(limit int) string {
 	}
 }
 
-func (g *game) portraitMenu(l *appearance) {
+func (g *game) portraitMenu(l *model.Appearance) {
 	for {
 		g.text = fmt.Sprintf("Portrait   Head %d/14   Body %d/12", l.Head, l.Body)
 		switch g.choose("Head", "Body", "Keep") {
@@ -190,7 +192,7 @@ func (g *game) portraitMenu(l *appearance) {
 	}
 }
 
-func (g *game) iconMenu(l *appearance) {
+func (g *game) iconMenu(l *model.Appearance) {
 	for {
 		g.text = fmt.Sprintf("Combat icon   Head %d   Weapon %d", l.IconHead+1, l.Weapon+1)
 		switch g.choose("Head", "Weapon", "Size", "Colors", "Keep") {

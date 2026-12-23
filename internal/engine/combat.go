@@ -9,51 +9,27 @@ import (
 	"pool/internal/model"
 )
 
+// Actor adds turn-local bookkeeping to a character. Targets point into the
+// live battle and must never be followed by the save encoder.
 type Actor struct {
-	Name                              string
-	Levels                            [8]int
-	Gender                            int
-	Look                              appearance
-	HP, MaxHP, AC, XP, X, Y, Icon     int
-	THAC0, Dex, Level, Move, Reward   int
-	Dice, Sides, Bonus, Attacks       [2]int
-	Mage, Kind, Size, Race, SaveBonus int
-	Spells                            [21]byte
-	Known                             [57]bool
-	Slots                             [6]int
-	Effects                           [57]enchantment
-	Traits                            [256]bool
-	Age                               int
-	Poisoned                          bool
-	Drained, LostHP                   int
-	Items                             []model.Item
-	DOSRecord, DOSExtras              []byte
-	Money, Stats                      [7]int
-	Saves                             [5]int
-	Skills                            [8]int
-	Alignment, Class, ClassMask       int
-	ImmuneSleep                       bool
-	Enemy, Guarding                   bool
-	Sleeping, initiative              int
-	facing, bleeding                  int
-	engaged                           int
-	unusedMelee                       [2]int
-	Morale                            int
-	Controlled                        bool
-	Dead, Stoned                      bool
-	ran, delayed, turned              bool
-	Cleric, Undead                    int
-	remaining, hitBonus               int
-	usedTurn                          bool
-	recovery                          int
-	regenDelay, reviveDelay           int
-	casting, priority                 int
-	readingScroll                     bool
-	castTarget                        *Actor
-	aiTarget                          *Actor
-	preference, breaths               int
-	hitThisRound, attacked, autoCast  bool
-	displaced                         bool
+	model.Character
+
+	initiative                       int
+	facing, bleeding                 int
+	engaged                          int
+	unusedMelee                      [2]int
+	ran, delayed, turned             bool
+	remaining, hitBonus              int
+	usedTurn                         bool
+	recovery                         int
+	regenDelay, reviveDelay          int
+	casting, priority                int
+	readingScroll                    bool
+	castTarget                       *Actor
+	aiTarget                         *Actor
+	preference, breaths              int
+	hitThisRound, attacked, autoCast bool
+	displaced                        bool
 }
 
 // Both SAV and MONCHA contain the calculated combat stats, including bonuses
@@ -62,12 +38,16 @@ func decodeActor(d []byte) *Actor {
 	if len(d) < 0x11d || d[0] > 15 {
 		return nil
 	}
-	a := &Actor{Name: string(d[1 : 1+d[0]]), HP: int(d[0x11b]), MaxHP: int(d[0x32]),
-		AC: 60 - int(d[0x111]), THAC0: 60 - int(d[0x110]), Dex: int(d[0x13]), Level: int(d[0x73]),
-		XP: int(binary.LittleEndian.Uint32(d[0xac:])), Icon: int(d[0xbf]), Move: int(d[0x11c]),
-		ImmuneSleep: d[0x76] != 0 || d[0x2e] == 2,
-		Morale:      int(d[0x84]), Cleric: int(d[0x96]), Undead: int(d[0x76]),
-		Reward: int(binary.LittleEndian.Uint16(d[0xb8:])) + int(d[0xb1])*int(d[0xba])}
+	a := &Actor{}
+	a.Name = string(d[1 : 1+d[0]])
+	a.HP, a.MaxHP = int(d[0x11b]), int(d[0x32])
+	a.AC, a.THAC0 = 60-int(d[0x111]), 60-int(d[0x110])
+	a.Dex, a.Level = int(d[0x13]), int(d[0x73])
+	a.XP = int(binary.LittleEndian.Uint32(d[0xac:]))
+	a.Icon, a.Move = int(d[0xbf]), int(d[0x11c])
+	a.ImmuneSleep = d[0x76] != 0 || d[0x2e] == 2
+	a.Morale, a.Cleric, a.Undead = int(d[0x84]), int(d[0x96]), int(d[0x76])
+	a.Reward = int(binary.LittleEndian.Uint16(d[0xb8:])) + int(d[0xb1])*int(d[0xba])
 	for i := range a.Dice {
 		a.Attacks[i] = int(d[0xa1+i]) // half-attacks per round
 		a.Dice[i] = int(d[0x115+i])

@@ -7,21 +7,6 @@ import (
 	"pool/internal/model"
 )
 
-// A fight can interrupt an ECL subroutine, a duel, or a night's rest. Save
-// the world before that exploration command and the inputs since then. This
-// reconstructs the callers as well as the battle, including pointer identity
-// and local cursors in Move, Aim, spell selection and inventory.
-type combatReplay struct {
-	Command, Prompt string
-	Start, End      dosRandom
-	Rest, Speed     int
-	Enemies         []*Actor
-	Stock           []model.Item
-	Coins           [7]int
-	Inputs          []combatInput
-}
-
-type combatInput struct{ Mode, Key string }
 type loadWorld struct{ world *World }
 
 func copyActors(group []*Actor) []*Actor {
@@ -42,8 +27,10 @@ func encounterCommand(k string) bool {
 	return false
 }
 
+// Combat can interrupt an ECL subroutine, a duel or a night's rest. Replay
+// from the preceding command to rebuild those callers and their local cursors.
 func (g *game) checkpoint(k string) {
-	seed, ok := g.rng.(*dosRandom)
+	seed, ok := g.rng.(*model.Random)
 	if !ok || !encounterCommand(k) {
 		g.origin = nil
 		return
@@ -54,7 +41,7 @@ func (g *game) checkpoint(k string) {
 	w := g.origin
 	*w = g.World
 	w.Geo, w.Loot, w.Party = slices.Clone(g.Geo), slices.Clone(g.Loot), copyActors(g.Party)
-	w.Combat = &combatReplay{Command: k, Start: *seed, Rest: g.restSteps, Speed: g.speed,
+	w.Combat = &model.CombatReplay[Actor]{Command: k, Start: *seed, Rest: g.restSteps, Speed: g.speed,
 		Enemies: copyActors(g.enemies), Stock: slices.Clone(g.stock), Coins: g.coins}
 }
 
@@ -145,7 +132,7 @@ func (g *game) key(mode string) string {
 				continue
 			}
 		}
-		r.Inputs = append(r.Inputs, combatInput{mode, k})
+		r.Inputs = append(r.Inputs, model.CombatInput{Mode: mode, Key: k})
 		return k
 	}
 }

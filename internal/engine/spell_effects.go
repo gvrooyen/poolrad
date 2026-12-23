@@ -9,7 +9,7 @@ import (
 
 func (b *Battle) applyMagic(a, t *Actor, id, level int) {
 	s := spells[id]
-	e := enchantment{Minutes: s.Minutes + s.MinutesPerLevel*level, Power: level, Enemy: a.Enemy}
+	e := model.Enchantment{Minutes: s.Minutes + s.MinutesPerLevel*level, Power: level, Enemy: a.Enemy}
 	if e.Minutes == 0 {
 		e.Minutes = -1
 	}

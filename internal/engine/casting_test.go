@@ -7,7 +7,7 @@ import (
 )
 
 func TestFireballSavesAndImmunity(t *testing.T) {
-	a := &Actor{HP: 100, Mage: 6}
+	a := &Actor{Character: model.Character{HP: 100, Mage: 6}}
 	b, center := missileBattle(a)
 	center.X, center.Saves[4] = 5, 21
 	ally, saved, immune := *center, *center, *center
@@ -23,7 +23,7 @@ func TestFireballSavesAndImmunity(t *testing.T) {
 }
 
 func TestInterruptCast(t *testing.T) {
-	a := &Actor{HP: 20, Mage: 6, priority: 7, Spells: [21]byte{47}}
+	a := &Actor{Character: model.Character{HP: 20, Mage: 6, Spells: [21]byte{47}}, priority: 7}
 	b, target := missileBattle(a)
 	b.spellID, b.target = 47, target
 	if !b.cast(a) || a.initiative != 6 || a.casting != 47 || target.HP != 100 {
@@ -36,9 +36,9 @@ func TestInterruptCast(t *testing.T) {
 }
 
 func TestCloudExposure(t *testing.T) {
-	a := &Actor{HP: 20, Mage: 2}
+	a := &Actor{Character: model.Character{HP: 20, Mage: 2}}
 	b, target := missileBattle(a)
-	undead := &Actor{X: 4, Y: 1, HP: 20, Undead: 1}
+	undead := &Actor{Character: model.Character{X: 4, Y: 1, HP: 20, Undead: 1}}
 	b.Actors = append(b.Actors, undead)
 	b.resolve(a, target, 34)
 	if !target.active(34) || undead.active(34) || !b.inCloud(4, 1) || b.inCloud(5, 1) {
@@ -74,7 +74,7 @@ func TestScrollRestoration(t *testing.T) {
 }
 
 func TestShieldDuration(t *testing.T) {
-	a := &Actor{HP: 50, Mage: 4}
+	a := &Actor{Character: model.Character{HP: 50, Mage: 4}}
 	b, enemy := missileBattle(a)
 	b.resolve(a, a, 19)
 	a.tickMagic(19)

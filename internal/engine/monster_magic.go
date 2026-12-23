@@ -9,9 +9,9 @@ func (b *Battle) fearAura(a *Actor) {
 			continue
 		}
 		if t.Level < 4 {
-			t.Effects[23] = enchantment{Minutes: -1, Power: 12}
+			t.Effects[23] = model.Enchantment{Minutes: -1, Power: 12}
 		} else if t.Level <= 5 {
-			t.Effects[2] = enchantment{Minutes: -1, Power: 12}
+			t.Effects[2] = model.Enchantment{Minutes: -1, Power: 12}
 		}
 	}
 }
@@ -109,7 +109,7 @@ func (b *Battle) breathBolt(a, t *Actor) {
 	if dy > 0 {
 		y++
 	}
-	b.animate(a, &Actor{X: x, Y: y}, 6)
+	b.animate(a, &Actor{Character: model.Character{X: x, Y: y}}, 6)
 	// The line starts at the first square outside the footprint. Its
 	// slope uses that square's offset from the caster, not the signs.
 	w, h := absInt(x-a.X), absInt(y-a.Y)
@@ -207,7 +207,7 @@ func (b *Battle) weaponHit(a, t *Actor, damage int, ranged bool) {
 		} else if a.Traits[69] {
 			n = 10 + b.roll(1, 9)
 		}
-		t.Effects[23] = enchantment{Minutes: n, Power: a.Level}
+		t.Effects[23] = model.Enchantment{Minutes: n, Power: a.Level}
 		b.Log = t.Name + " is paralyzed"
 	case a.Traits[85] || a.Traits[86]:
 		n := 1
@@ -254,6 +254,6 @@ func (b *Battle) weaponHit(a, t *Actor, damage int, ranged bool) {
 	case a.Traits[80]:
 		b.applyDamage(a, t, b.roll(1, 4), true)
 	case a.Traits[87]:
-		t.Effects[40] = enchantment{Minutes: 14400, Power: a.Level}
+		t.Effects[40] = model.Enchantment{Minutes: 14400, Power: a.Level}
 	}
 }

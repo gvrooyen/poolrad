@@ -65,8 +65,9 @@ Walking away from an adjacent enemy can provoke an attack. Guard lets a characte
 
 The [command](../cmd/poolrad/main.go) parses the launch options and starts [the engine](../internal/engine). The engine owns the game loop, rules and screens. Start with `ecl.go` for script instructions, `encounter.go` for encounter choices and `world.go` for exploration and persistent state. Combat, equipment and town services live in `combat.go`, `equipment.go` and `town.go`.
 
-Three packages work independently of the rules:
+Four packages work independently of the rules:
 
+- [model](../internal/model) defines characters, inventory, world state and combat replay records. The engine adds live targeting and turn state to each character. `native_save.go` keeps those temporary fields out of saves, and `dos_save.go` handles transfers to and from DOS.
 - [assets](../internal/assets) finds DOS files, unpacks DAX records and reads the wilderness map.
 - [graphics](../internal/graphics) decodes EGA images and animation frames. The engine’s `view.go` assembles the scene and `screen.go` draws text from `8x8d1.dax`, record 201. No installed font is needed.
 - [audio](../internal/audio) synthesizes the PC speaker effects and sends them to SDL.

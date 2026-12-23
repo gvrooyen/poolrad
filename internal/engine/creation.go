@@ -1,6 +1,10 @@
 package engine
 
-import "math/bits"
+import (
+	"math/bits"
+
+	"pool/internal/model"
+)
 
 // IDs match the class, race and alignment bytes in SAV and MONCHA.
 var classNames = [17]string{"Cleric", "Druid", "Fighter", "Paladin", "Ranger", "Magic-User", "Thief", "Monk", "Cleric/Fighter", "Cleric/Fighter/Magic-User", "Cleric/Ranger", "Cleric/Magic-User", "Cleric/Thief", "Fighter/Magic-User", "Fighter/Thief", "Fighter/Magic-User/Thief", "Magic-User/Thief"}
@@ -45,8 +49,11 @@ func (g *game) dice(n, sides int) int {
 }
 
 func (g *game) newHero(race, gender, class, alignment int) *Actor {
-	a := &Actor{Race: race, Gender: gender, Class: class, Alignment: alignment, Level: 1, Move: 12, Size: 1}
-	a.Look = appearance{Head: 1, Body: 1, Size: 2, Colors: [6]byte{0x91, 0xa2, 0xb3, 0xc4, 0xe6, 0xf7}}
+	a := &Actor{Character: model.Character{
+		Race: race, Gender: gender, Class: class, Alignment: alignment,
+		Level: 1, Move: 12, Size: 1,
+	}}
+	a.Look = model.Appearance{Head: 1, Body: 1, Size: 2, Colors: [6]byte{0x91, 0xa2, 0xb3, 0xc4, 0xe6, 0xf7}}
 	if race == 1 || race == 3 || race == 5 {
 		a.Look.Size = 1
 	}

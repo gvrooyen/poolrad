@@ -1,14 +1,10 @@
 package engine
 
-import "slices"
+import (
+	"slices"
 
-// Zero means absent, -1 lasts until dispelled or broken. Save the original
-// value for effects which change the character sheet rather than a roll.
-type enchantment struct {
-	Minutes, Power, Images int
-	Old, Percent           int
-	Enemy                  bool
-}
+	"pool/internal/model"
+)
 
 func (a *Actor) active(id int) bool { return a.Effects[id].Minutes != 0 }
 
@@ -26,7 +22,7 @@ func (a *Actor) removeMagic(id int) {
 		return
 	}
 	e := a.Effects[id]
-	a.Effects[id] = enchantment{}
+	a.Effects[id] = model.Enchantment{}
 	switch id {
 	case 10:
 		a.Enemy = e.Enemy
@@ -184,7 +180,7 @@ func (b *Battle) breathe(a *Actor) {
 	if a.HP <= 0 || a.ran || a.Undead != 0 || a.Traits[111] || a.Traits[125] || a.active(34) || !b.inCloud(a.X, a.Y) {
 		return
 	}
-	e := enchantment{Minutes: 1, Power: 1}
+	e := model.Enchantment{Minutes: 1, Power: 1}
 	b.Log = a.Name + " coughs"
 	if !b.saves(a, a, 0, 0) {
 		e.Minutes, e.Power = b.roll(1, 4)+1, 2

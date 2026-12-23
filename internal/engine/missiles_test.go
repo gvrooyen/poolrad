@@ -8,7 +8,7 @@ import (
 )
 
 func missileBattle(a *Actor) (*Battle, *Actor) {
-	target := &Actor{X: 3, Enemy: !a.Enemy, HP: 100, AC: 10}
+	target := &Actor{Character: model.Character{X: 3, Enemy: !a.Enemy, HP: 100, AC: 10}}
 	b := &Battle{Actors: []*Actor{a, target}, rng: rand.New(rand.NewSource(1))}
 	for y := range b.field {
 		for x := range b.field[y] {
@@ -47,7 +47,7 @@ func TestMissileBow(t *testing.T) {
 		t.Fatal("shot through a wall")
 	}
 	b.field[5][5] = floor
-	foe := &Actor{X: 1, Y: 1, Enemy: true, HP: 1}
+	foe := &Actor{Character: model.Character{X: 1, Y: 1, Enemy: true, HP: 1}}
 	b.Actors = append(b.Actors, foe)
 	if b.shoot(a, m) || b.shoot(a, foe) || a.Items[0][0x39] != 40 {
 		t.Fatal("adjacent enemy should prevent firing")
@@ -65,7 +65,7 @@ func TestMissileBow(t *testing.T) {
 }
 
 func TestMissileBands(t *testing.T) {
-	a, m := &Actor{THAC0: 14}, &Actor{AC: 5}
+	a, m := &Actor{Character: model.Character{THAC0: 14}}, &Actor{Character: model.Character{AC: 5}}
 	for d, need := range map[int]int{5: 9, 6: 11, 10: 11, 11: 14} {
 		s := missileShot{reach: 15, distance: d}
 		if s.hit(a, m, need-1) || !s.hit(a, m, need) {
@@ -101,16 +101,16 @@ func TestMissileThrow(t *testing.T) {
 		t.Fatal("last darts should leave mage unarmed")
 	}
 	a.Items = []model.Item{{0x2e: 2, 0x34: 1}}
-	b.Actors = append(b.Actors, &Actor{X: 1, Enemy: true, HP: 1})
+	b.Actors = append(b.Actors, &Actor{Character: model.Character{X: 1, Enemy: true, HP: 1}})
 	if s, ok := b.missile(a, m); !ok || s.projectile != 3 || !b.shoot(a, m) || len(a.Items) != 0 {
 		t.Fatal("single hand axe can be thrown past an adjacent enemy")
 	}
 }
 
 func TestMissileQuarrelsAndSling(t *testing.T) {
-	a := &Actor{HP: 10, Sides: [2]int{4}, Dice: [2]int{1}, Items: []model.Item{
+	a := &Actor{Character: model.Character{HP: 10, Sides: [2]int{4}, Dice: [2]int{1}, Items: []model.Item{
 		{0x2e: 46, 0x34: 1}, {0x2e: 73, 0x34: 1, 0x39: 5},
-	}}
+	}}}
 	b, m := missileBattle(a)
 	if b.shoot(a, m) {
 		t.Fatal("crossbow fired arrows")

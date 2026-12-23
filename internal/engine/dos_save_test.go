@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"pool/internal/model"
 )
 
 func TestDOSPartyImport(t *testing.T) {
@@ -33,7 +35,7 @@ func TestDOSWorld(t *testing.T) {
 	g.enter(0)
 	g.arrival()
 	g.Mem[0x4abb], g.Mem[direction], g.Mem[base+300] = 17, 3, 123
-	g.Party[0].Effects[1] = enchantment{Minutes: 301, Power: 2}
+	g.Party[0].Effects[1] = model.Enchantment{Minutes: 301, Power: 2}
 	parent := t.TempDir()
 	dir, err := g.exportDOS(parent, 'J')
 	if err != nil {

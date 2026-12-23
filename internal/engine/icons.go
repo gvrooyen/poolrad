@@ -3,22 +3,19 @@ package engine
 import (
 	"image"
 	"image/color"
+
+	"pool/internal/model"
 )
 
-type appearance struct {
-	Head, Body, IconHead, Weapon, Size int
-	Colors                             [6]byte
-}
-
-func savedLook(ch []byte) appearance {
-	l := appearance{Head: int(ch[0xbb]), Body: int(ch[0xbc]), IconHead: int(ch[0xbd]), Weapon: int(ch[0xbe]), Size: int(ch[0xc0])}
+func savedLook(ch []byte) model.Appearance {
+	l := model.Appearance{Head: int(ch[0xbb]), Body: int(ch[0xbc]), IconHead: int(ch[0xbd]), Weapon: int(ch[0xbe]), Size: int(ch[0xc0])}
 	copy(l.Colors[:], ch[0xc1:])
 	return l
 }
 
 // Combat icons (rendering.md §6, FUN_45c5_0482): combine the raw indices
 // before applying the character's six pairs of foreground colours.
-func (l appearance) pose(action bool) image.Image {
+func combatIcon(l model.Appearance, action bool) image.Image {
 	offset := 0
 	if l.Size == 2 {
 		offset = 0x40

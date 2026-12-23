@@ -28,7 +28,7 @@ func TestPartyGear(t *testing.T) {
 }
 
 func TestLoadedMove(t *testing.T) {
-	a := &Actor{Move: 12, Stats: [7]int{18, 0, 0, 0, 0, 0, 100}}
+	a := &Actor{Character: model.Character{Move: 12, Stats: [7]int{18, 0, 0, 0, 0, 0, 100}}}
 	// STR 18/00 allows 3000 coins, and the stack weighs another 160.
 	a.Items = []model.Item{{0x37: 4, 0x39: 40}}
 	for coins, want := range map[int]int{3352: 12, 3353: 9, 3608: 9, 3609: 6, 3864: 6, 3865: 3} {
