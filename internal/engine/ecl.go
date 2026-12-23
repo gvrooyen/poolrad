@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"pool/internal/audio"
+	"pool/internal/model"
 )
 
 // ECL uses word variables and a byte-addressed, writable script in one address space.
@@ -405,8 +406,8 @@ func (g *game) run(vector int) {
 				g.coins[i] = args[i].v
 			}
 			if id := args[7].v; id < 128 {
-				for _, it := range items(library.Record("item", g.disk(), id)) {
-					g.stock = append([]Item{it}, g.stock...)
+				for _, it := range model.DecodeItems(library.Record("item", g.disk(), id)) {
+					g.stock = append([]model.Item{it}, g.stock...)
 				}
 			} else if id < 255 {
 				g.randomTreasure(id - 128)

@@ -1,10 +1,14 @@
 package engine
 
-import "encoding/binary"
+import (
+	"encoding/binary"
+
+	"pool/internal/model"
+)
 
 // TREASURE generates items before COMBAT builds the field, even on defeat.
 func (g *game) randomTreasure(n int) {
-	loot := make([]Item, n)
+	loot := make([]model.Item, n)
 	var kind byte
 	for i := range n {
 		switch r := g.dice(1, 100); {
@@ -50,8 +54,8 @@ var randomWeight = [...]uint16{
 	73: 40, 77: 10, 93: 1,
 }
 
-func (g *game) randomItem(kind byte) Item {
-	it := Item{46: kind, 53: 6}
+func (g *game) randomItem(kind byte) model.Item {
+	it := model.Item{46: kind, 53: 6}
 	var weight, value uint16
 	switch {
 	case kind == 0:
@@ -65,7 +69,7 @@ func (g *game) randomItem(kind byte) Item {
 		}
 		if kind == 21 && g.dice(1, 5) == 5 {
 			// DOS indexes one word before the Cloak of Elvenkind entry.
-			return Item{46: 21, 48: 229, 49: 167, 50: 1, 51: 1, 53: 6, 55: 88, 58: 25, 60: 112, 62: 72}
+			return model.Item{46: 21, 48: 229, 49: 167, 50: 1, 51: 1, 53: 6, 55: 88, 58: 25, 60: 112, 62: 72}
 		}
 		weight = randomWeight[kind]
 		it[49], it[48], it[50] = kind, 161+plus, plus

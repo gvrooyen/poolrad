@@ -3,6 +3,8 @@ package engine
 import (
 	"strings"
 	"testing"
+
+	"pool/internal/model"
 )
 
 func TestPartyGear(t *testing.T) {
@@ -28,13 +30,13 @@ func TestPartyGear(t *testing.T) {
 func TestLoadedMove(t *testing.T) {
 	a := &Actor{Move: 12, Stats: [7]int{18, 0, 0, 0, 0, 0, 100}}
 	// STR 18/00 allows 3000 coins, and the stack weighs another 160.
-	a.Items = []Item{{0x37: 4, 0x39: 40}}
+	a.Items = []model.Item{{0x37: 4, 0x39: 40}}
 	for coins, want := range map[int]int{3352: 12, 3353: 9, 3608: 9, 3609: 6, 3864: 6, 3865: 3} {
 		if got := a.loadedMove(coins); got != want {
 			t.Errorf("%d coins: move %d, want %d", coins, got, want)
 		}
 	}
-	a.Items = append(a.Items, Item{0x2f: 0xba, 0x34: 1})
+	a.Items = append(a.Items, model.Item{0x2f: 0xba, 0x34: 1})
 	if a.loadedMove(8000) != 12 {
 		t.Fatal("readied bag should absorb 5000 coins")
 	}
@@ -42,7 +44,7 @@ func TestLoadedMove(t *testing.T) {
 
 func TestItemShop(t *testing.T) {
 	for _, id := range []int{52, 53, 54, 55} {
-		stock := items(library.Record("item", 3, id))
+		stock := model.DecodeItems(library.Record("item", 3, id))
 		if len(stock) == 0 {
 			t.Fatalf("missing shop %d", id)
 		}
@@ -59,7 +61,7 @@ func TestItemShop(t *testing.T) {
 	}{
 		{52, 10, 50000, "Diamond Necklace"}, {53, 1, 400, "Plate Mail"}, {53, 10, 1, "10 Arrows"}, {54, 1, 50, "Silver Holy Symbol of Sune"}, {55, 0, 25000, "Fine Composite Long Bow"}, {55, 5, 20, "20 Silver Arrows"},
 	} {
-		it := items(library.Record("item", 3, tc.id))[tc.index]
+		it := model.DecodeItems(library.Record("item", 3, tc.id))[tc.index]
 		it[0] = 0
 		if !strings.Contains(it.Name(), tc.name) || it.Price() != tc.price {
 			t.Errorf("%+v: got %q %d", tc, it.Name(), it.Price())

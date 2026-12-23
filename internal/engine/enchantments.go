@@ -13,7 +13,7 @@ type enchantment struct {
 func (a *Actor) active(id int) bool { return a.Effects[id].Minutes != 0 }
 
 func (a *Actor) changeStrength(str, percent int) {
-	table := itemTable(library.Items)
+	table := library.Items
 	old := a.gear(table, a.Items)
 	a.Stats[0], a.Stats[6] = str, percent
 	next := a.gear(table, a.Items)

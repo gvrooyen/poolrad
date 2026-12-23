@@ -4,6 +4,8 @@ import (
 	"math/rand"
 	"os"
 	"testing"
+
+	"pool/internal/model"
 )
 
 func TestAIMagicTable(t *testing.T) {
@@ -139,7 +141,7 @@ func TestAIMagicArea(t *testing.T) {
 }
 
 func TestAIMagicItemThenTurn(t *testing.T) {
-	a := &Actor{HP: 10, Cleric: 4, hitThisRound: true, Items: []Item{
+	a := &Actor{HP: 10, Cleric: 4, hitThisRound: true, Items: []model.Item{
 		{0x2e: 61, 0x34: 1, 0x3d: 21},
 		{0x2e: 78, 0x34: 1, 0x3d: 21, 0x3e: 128},
 		{0x2e: 78, 0x3d: 21},
@@ -162,7 +164,7 @@ func TestAIMagicItemThenTurn(t *testing.T) {
 
 func TestAIMagicItemPreemptsQueue(t *testing.T) {
 	a := &Actor{HP: 10, casting: 47, autoCast: true, Spells: [21]byte{47},
-		Items: []Item{{0x2e: 78, 0x34: 1, 0x3c: 1, 0x3d: 47}}}
+		Items: []model.Item{{0x2e: 78, 0x34: 1, 0x3c: 1, 0x3d: 47}}}
 	b, target := missileBattle(a)
 	target.X = 5
 	if !b.autoMagic(a) || len(a.Items) != 0 || target.HP == 100 || a.casting != 0 || a.countSpell(47) != 1 {

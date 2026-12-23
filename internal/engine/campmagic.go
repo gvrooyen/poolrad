@@ -56,16 +56,12 @@ func (p *Actor) memorize(id int) bool {
 	return true
 }
 
-// Only types 61 and 62 have scroll slots (11 and 12) in ITEMS. Other
-// items use the same bytes for charges and properties, not spell ids.
-func (it Item) isScroll() bool { return it[0x2e] == 61 || it[0x2e] == 62 }
-
 func (p *Actor) copyable() []int {
 	var ids []int
 	var marked [57]bool
 	for i := range p.Items {
 		it := &p.Items[i]
-		if !it.isScroll() {
+		if !it.IsScroll() {
 			continue
 		}
 		if p.active(18) || it[0x2e] == 62 && p.Cleric > 0 {
@@ -92,7 +88,7 @@ func (p *Actor) copyable() []int {
 func (p *Actor) markScroll(id int) {
 	for i := range p.Items {
 		it := &p.Items[i]
-		if it.isScroll() && it[0x35] == 0 {
+		if it.IsScroll() && it[0x35] == 0 {
 			if j := slices.Index(it[0x3c:], byte(id)); j >= 0 {
 				it[0x3c+j] |= 128
 				return
@@ -114,7 +110,7 @@ func (p *Actor) pending(scribe bool) []int {
 	}
 	if scribe {
 		for _, it := range p.Items {
-			if it.isScroll() {
+			if it.IsScroll() {
 				collect(it[0x3c:])
 			}
 		}
@@ -128,7 +124,7 @@ func (p *Actor) clearMarks(scribe bool) {
 	if scribe {
 		for i := range p.Items {
 			it := &p.Items[i]
-			if it.isScroll() {
+			if it.IsScroll() {
 				for j := 0x3c; j < len(it); j++ {
 					it[j] &= 127
 				}
@@ -163,7 +159,7 @@ func (p *Actor) consumeScroll(i, j int) {
 func (p *Actor) finishSpell(id int) {
 	for i := range p.Items {
 		it := &p.Items[i]
-		if !it.isScroll() {
+		if !it.IsScroll() {
 			continue
 		}
 		if j := slices.Index(it[0x3c:], byte(id)|128); j >= 0 {

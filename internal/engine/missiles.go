@@ -7,18 +7,19 @@ import (
 )
 
 func (a *Actor) readyWeapon() (int, []byte) {
-	table := itemTable(library.Items)
+	table := library.Items
 	weapon := -1
 	var entry []byte
 	for i, it := range a.Items {
 		if it[0x34] == 0 {
 			continue
 		}
-		if 2+16*(int(it[0x2e])+1) > len(table) {
+		definition := table.Entry(it)
+		if definition == nil {
 			return -1, nil
 		}
-		if t := table.entry(it); t[0] == 0 {
-			weapon, entry = i, t // last readied weapon, as in gear
+		if definition[0] == 0 {
+			weapon, entry = i, definition // last readied weapon, as in gear
 		}
 	}
 	return weapon, entry
@@ -38,9 +39,9 @@ func (a *Actor) rangedOnly() bool {
 }
 
 func (a *Actor) readyMelee() {
-	table := itemTable(library.Items)
+	table := library.Items
 	for i, it := range a.Items {
-		w := table.entry(it)
+		w := table.Entry(it)
 		if w[0] == 0 && w[12] <= 1 && a.Ready(i) == nil {
 			return
 		}
@@ -203,7 +204,7 @@ func (a *Actor) spendMissiles(i, used int) {
 		return
 	}
 	// As in Ready, preserve saved modifiers not due to the expended gear.
-	table := itemTable(library.Items)
+	table := library.Items
 	old := a.gear(table, a.Items)
 	a.Items = slices.Delete(a.Items, i, i+1)
 	next := a.gear(table, a.Items)

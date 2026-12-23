@@ -3,6 +3,8 @@ package engine
 import (
 	"slices"
 	"testing"
+
+	"pool/internal/model"
 )
 
 func campKeys(t *testing.T, keys string) func(*game) string {
@@ -57,7 +59,7 @@ func TestScribeBeforeMemorization(t *testing.T) {
 	g := newGame(1, nil)
 	p := g.Party[4]
 	p.Slots[5] = 1
-	p.Items = []Item{{0x2e: 61, 0x30: 211, 0x35: 1, 0x3c: 47, 0x3d: 48}, {0x2e: 61, 0x3c: 47}, {0x3c: 200}}
+	p.Items = []model.Item{{0x2e: 61, 0x30: 211, 0x35: 1, 0x3c: 47, 0x3d: 48}, {0x2e: 61, 0x3c: 47}, {0x3c: 200}}
 	if !slices.Equal(p.copyable(), []int{47}) {
 		t.Fatal("hidden scroll was readable")
 	}

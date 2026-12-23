@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"pool/internal/model"
 )
 
 // Store indexes one installation. Its archive cache belongs to the game loop.
@@ -15,7 +17,7 @@ type Store struct {
 	Dir      string
 	files    map[string]string
 	archives map[string]map[int][]byte
-	Items    []byte
+	Items    model.ItemTable
 	Terrain  []byte
 }
 

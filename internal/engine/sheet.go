@@ -139,7 +139,7 @@ func (g *game) drawView(c canvas, a *Actor) {
 	for _, item := range a.Items {
 		weight += int(binary.LittleEndian.Uint16(item[0x37:])) * max(1, int(item[0x39]))
 		if item[52] != 0 {
-			switch itemTable(library.Items).entry(item)[0] {
+			switch library.Items.Entry(item)[0] {
 			case 1:
 				shield = item.Name()
 			case 2:

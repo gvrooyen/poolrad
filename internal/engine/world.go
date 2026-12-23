@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"pool/internal/audio"
+	"pool/internal/model"
 )
 
 const (
@@ -25,7 +26,7 @@ type World struct {
 	Geo            []byte
 	Party          []*Actor
 	Money          [7]int
-	Loot           []Item
+	Loot           []model.Item
 	Combat         *combatReplay
 }
 
@@ -52,7 +53,7 @@ type game struct {
 	focus, picFrame          int
 	printing, looking        bool
 	squarePixels             bool
-	stock                    []Item
+	stock                    []model.Item
 	coins                    [7]int
 	pic, head, sprite        int
 	enemies                  []*Actor

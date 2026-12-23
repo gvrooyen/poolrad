@@ -3,72 +3,10 @@ package engine
 import (
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"slices"
-	"strings"
+
+	"pool/internal/model"
 )
-
-type Item [63]byte
-
-func items(data []byte) []Item {
-	out := make([]Item, len(data)/len(Item{}))
-	for i := range out {
-		out[i] = Item(data)
-		data = data[len(Item{}):]
-	}
-	return out
-}
-
-// Buy prices are per lot. The shop raises zero-valued lots to one gp.
-func (it Item) Price() int { return max(1, int(binary.LittleEndian.Uint16(it[0x3a:]))) }
-
-// Word numbers used by ITEM3 shops (records.md, town.md and expected-values §1).
-var itemWords = [256]string{
-	1: "Battle Axe", "Hand Axe", "Bardiche", "Bec De Corbin", "Bill-Guisarme", "Bo Stick", "Club", "Dagger", "Dart",
-	"Fauchard", "Fauchard-Fork", "Flail", "Military Fork", "Glaive", "Glaive-Guisarme", "Guisarme", "Guisarme-Voulge", "Halberd", "Lucern Hammer", "Hammer",
-	"Javelin", "Jo Stick", "Mace", "Morning Star", "Partisan", "Military Pick", "Awl Pike", "Quarrel", "Ranseur", "Scimitar",
-	"Spear", "Spetum", "Quarter Staff", "Bastard Sword", "Broad Sword", "Long Sword", "Short Sword", "Two-Handed Sword", "Trident", "Voulge",
-	"Composite Long Bow", "Composite Short Bow", "Long Bow", "Short Bow", "Fine Composite Long Bow", "Light Crossbow", "Sling",
-	"Mail", "Armor", "Leather", "Padded", "Studded", "Ring", "Scale", "Chain", "Splint", "Banded", "Plate", "Shield",
-	61: "Arrow", 64: "Potion", 66: "Ring", 98: "Figurine", 99: "Flask", 118: "Mirror", 119: "Necklace", 122: "Pearl", 132: "Scarab", 134: "Sphere", 141: "Wings", 148: "Iron", 152: "Holy Symbol", 153: "Holy Water Vial", 156: "Dragon", 157: "Lightning",
-	162: "+1", "+2", "+3", "+4", "+5", "of", 172: "Oil", 177: "Silver", 179: "Gold", 180: "Platinum", 185: "Healing", 190: "Jewelled", 195: "Statuette", 197: "Chain", 198: "Pendant", 199: "Broach", 215: "Fine", 218: "Brass", 245: "Diamond", 246: "Emerald", 247: "Opal", 249: "of Tyr", "of Tempus", "of Sune", "Wooden", "+3 vs Undead",
-}
-
-func (it Item) Name() string {
-	if it[0] <= 41 {
-		name := strings.TrimSpace(string(it[1 : 1+it[0]]))
-		for _, prefix := range []string{"Yes  ", "No   ", "* "} {
-			name = strings.TrimSpace(strings.TrimPrefix(name, prefix))
-		}
-		if name != "" {
-			return name
-		}
-	}
-	var words []string
-	for n := 0; n < 3; n++ {
-		if w := itemWords[it[0x31-n]]; w != "" && it[0x35]&(1<<n) == 0 {
-			words = append(words, w)
-		}
-	}
-	if len(words) == 0 {
-		return fmt.Sprintf("Item %d", it[0x2e])
-	}
-	name := strings.Join(words, " ")
-	if count := it[0x39]; count != 0 {
-		if count > 1 {
-			name += "s"
-		}
-		name = fmt.Sprintf("%d %s", count, name)
-	}
-	return name
-}
-
-type itemTable []byte
-
-func (table itemTable) entry(it Item) []byte {
-	off := 2 + 16*int(it[0x2e])
-	return table[off : off+16]
-}
 
 type gearStats struct{ armor, save, speed, hit, dice, sides, bonus int }
 
@@ -81,7 +19,7 @@ func (a *Actor) naturalAttack() (dice, sides, bonus int) {
 
 // Compute only equipment contributions, so changing gear leaves all unrelated
 // modifiers in the saved combat stats intact (FUN_10ba_0bb8).
-func (a *Actor) gear(table itemTable, inventory []Item) gearStats {
+func (a *Actor) gear(table model.ItemTable, inventory []model.Item) gearStats {
 	g := gearStats{speed: 12}
 	g.dice, g.sides, g.bonus = a.naturalAttack()
 	armor, ring, arrows, bolts := 0, 0, 0, 0
@@ -92,12 +30,12 @@ func (a *Actor) gear(table itemTable, inventory []Item) gearStats {
 		strength = d[0xaa] != 0
 	}
 	magicArmor := false
-	var weapon Item
+	var weapon model.Item
 	for _, it := range inventory {
 		if it[0x34] == 0 {
 			continue
 		}
-		t := table.entry(it)
+		t := table.Entry(it)
 		plus := int(int8(it[0x32]))
 		switch it[0x2e] {
 		case 73:
@@ -140,7 +78,7 @@ func (a *Actor) gear(table itemTable, inventory []Item) gearStats {
 	}
 	flags := byte(4) // bare hands also benefit from strength
 	if weapon[0x34] != 0 {
-		t := table.entry(weapon)
+		t := table.Entry(weapon)
 		flags = t[14]
 		plus := int(int8(weapon[0x32]))
 		if flags&1 != 0 {
@@ -226,14 +164,14 @@ func (a *Actor) Ready(i int) error {
 	if i < 0 || i >= len(a.Items) {
 		return errors.New("invalid item index")
 	}
-	table := itemTable(library.Items)
-	next := append([]Item(nil), a.Items...)
+	table := library.Items
+	next := append([]model.Item(nil), a.Items...)
 	for _, it := range next {
-		if 2+16*(int(it[0x2e])+1) > len(table) {
+		if table.Entry(it) == nil {
 			return errors.New("invalid item type")
 		}
 	}
-	pick := table.entry(next[i])
+	pick := table.Entry(next[i])
 	if next[i][0x34] != 0 {
 		next[i][0x34] = 0
 	} else {
@@ -246,7 +184,7 @@ func (a *Actor) Ready(i int) error {
 			if it[0x34] == 0 {
 				continue
 			}
-			t := table.entry(it)
+			t := table.Entry(it)
 			if t[0] == 9 {
 				rings++
 			}
@@ -272,7 +210,7 @@ func (a *Actor) Ready(i int) error {
 	return nil
 }
 
-func (a *Actor) changeGear(table itemTable, next []Item) {
+func (a *Actor) changeGear(table model.ItemTable, next []model.Item) {
 	old, newGear := a.gear(table, a.Items), a.gear(table, next)
 	a.AC += old.armor - newGear.armor
 	a.Move += newGear.speed - old.speed
@@ -296,7 +234,7 @@ func (g *game) rob(all bool, percent int) {
 		}
 		// Each heavy item reduces the chance for all subsequent stacks.
 		chance := percent
-		kept := slices.DeleteFunc(slices.Clone(p.Items), func(it Item) bool {
+		kept := slices.DeleteFunc(slices.Clone(p.Items), func(it model.Item) bool {
 			weight := binary.LittleEndian.Uint16(it[0x37:])
 			if weight > 255 {
 				chance -= 90
@@ -306,7 +244,7 @@ func (g *game) rob(all bool, percent int) {
 			return g.rng.Intn(100) < chance
 		})
 		if len(kept) != len(p.Items) {
-			p.changeGear(itemTable(library.Items), kept)
+			p.changeGear(library.Items, kept)
 		}
 	}
 }

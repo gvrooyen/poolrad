@@ -145,13 +145,14 @@ func (b *Battle) autoResolve(a *Actor, id int) {
 
 // FUN_3334_03e4. Items compete in inventory order, without random picks.
 func (b *Battle) aiUseItem(a *Actor, passes int) bool {
-	table := itemTable(library.Items)
+	table := library.Items
 	for pass := range passes {
 		for i, it := range a.Items {
-			if it[0x34] == 0 || it[0x3d] == 0 || it[0x3e] >= 0x80 || 2+16*(int(it[0x2e])+1) > len(table) {
+			if it[0x34] == 0 || it[0x3d] == 0 || it[0x3e] >= 0x80 {
 				continue
 			}
-			if slot := table.entry(it)[0]; slot >= 11 && slot <= 13 {
+			definition := table.Entry(it)
+			if definition == nil || definition[0] >= 11 && definition[0] <= 13 {
 				continue
 			}
 			id := int(it[0x3d])

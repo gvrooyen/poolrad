@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"pool/internal/audio"
+	"pool/internal/model"
 )
 
 func (b *Battle) applyMagic(a, t *Actor, id, level int) {
@@ -58,7 +59,7 @@ func (b *Battle) applyMagic(a, t *Actor, id, level int) {
 		t.HP = max(t.HP, 1)
 		t.bleeding = 0
 	case 28:
-		var hammer Item
+		var hammer model.Item
 		hammer[0x2e], hammer[0x31], hammer[0x32], hammer[0x3e] = 20, 20, 1, 0x89
 		hammer[0] = byte(copy(hammer[1:], "Spiritual Hammer"))
 		t.Items = append(t.Items, hammer)

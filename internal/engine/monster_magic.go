@@ -1,5 +1,7 @@
 package engine
 
+import "pool/internal/model"
+
 // Effect 81 runs before initiative. Even characters above level five roll.
 func (b *Battle) fearAura(a *Actor) {
 	for _, t := range b.Actors {
@@ -155,7 +157,7 @@ func (b *Battle) weaponHit(a, t *Actor, damage int, ranged bool) {
 		b.roll(1, 1+t.Effects[32].Images)
 	}
 	i, w := a.readyWeapon()
-	var it Item
+	var it model.Item
 	if i >= 0 {
 		it = a.Items[i]
 	}

@@ -1,8 +1,12 @@
 package engine
 
-import "slices"
+import (
+	"slices"
 
-func treasureXP(coins [7]int, loot []Item) int {
+	"pool/internal/model"
+)
+
+func treasureXP(coins [7]int, loot []model.Item) int {
 	xp := coins[0]/200 + coins[1]/20 + coins[2]/2 + coins[3] + 5*coins[4] + 250*coins[5] + 2200*coins[6]
 	for _, it := range loot {
 		xp += 400 * max(0, int(int8(it[0x32])))

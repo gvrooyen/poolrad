@@ -1,9 +1,13 @@
 package engine
 
-import "slices"
+import (
+	"slices"
+
+	"pool/internal/model"
+)
 
 // FUN_3334_128d scores only the small/medium damage fields, even for giants.
-func (a *Actor) weaponScore(it Item, w []byte, otherHands int) byte {
+func (a *Actor) weaponScore(it model.Item, w []byte, otherHands int) byte {
 	if otherHands+int(w[1]) > 3 || it[0x36] != 0 || it[0x3d] == 0x53 ||
 		it[0x3e] == 0x84 && int(it[0x3d]&15) != a.Alignment {
 		return 0
@@ -30,14 +34,14 @@ func (a *Actor) weaponScore(it Item, w []byte, otherHands int) byte {
 // FUN_3334_13ca. Unlike manual Ready, Quick swaps first and fixes hands
 // afterwards. In particular a cursed shield can leave its wearer unarmed.
 func (b *Battle) chooseWeapons(a *Actor) {
-	table := itemTable(library.Items)
+	table := library.Items
 	weapon, shield, otherHands := -1, -1, 0
 	var arrows, quarrels bool
 	for i, it := range a.Items {
 		if it[0x34] == 0 {
 			continue
 		}
-		t := table.entry(it)
+		t := table.Entry(it)
 		switch t[0] {
 		case 0:
 			weapon = i
@@ -58,7 +62,7 @@ func (b *Battle) chooseWeapons(a *Actor) {
 	melee, ranged, bestShield := -1, -1, -1
 	meleeScore, rangedScore, shieldScore := byte(dice*sides+2*max(0, bonus)), byte(1), 0
 	for i, it := range a.Items {
-		t := table.entry(it)
+		t := table.Entry(it)
 		if int(t[13])&a.ClassMask == 0 {
 			continue
 		}
@@ -82,7 +86,7 @@ func (b *Battle) chooseWeapons(a *Actor) {
 	// point to readied stacks; Quick doesn't ready loose ammunition.
 	pick := melee
 	if ranged >= 0 && rangedScore > meleeScore/2 {
-		w := table.entry(a.Items[ranged])
+		w := table.Entry(a.Items[ranged])
 		flags := w[14]
 		ammo := flags&0x10 != 0 || flags == 0x0a || flags&1 != 0 && arrows || flags&0x80 != 0 && quarrels
 		throwableMelee := w[12] > 1 && flags&0x14 == 0x14
@@ -97,11 +101,11 @@ func (b *Battle) chooseWeapons(a *Actor) {
 	}
 	hands := otherHands
 	if pick >= 0 {
-		hands += int(table.entry(a.Items[pick])[1])
+		hands += int(table.Entry(a.Items[pick])[1])
 	}
 	newShield := shield
 	if shield >= 0 {
-		hands += int(table.entry(a.Items[shield])[1])
+		hands += int(table.Entry(a.Items[shield])[1])
 	}
 	if hands > 2 {
 		if shield >= 0 && a.Items[shield][0x36] == 0 {

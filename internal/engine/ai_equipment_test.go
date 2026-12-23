@@ -1,6 +1,10 @@
 package engine
 
-import "testing"
+import (
+	"testing"
+
+	"pool/internal/model"
+)
 
 func TestAIWeaponSwap(t *testing.T) {
 	a, foe := party()[0], monster(1, 2)
@@ -58,17 +62,17 @@ func TestAIWeaponRecords(t *testing.T) {
 }
 
 func TestAIWeaponThrowers(t *testing.T) {
-	stock := items(library.Record("item", 3, 53))
+	stock := model.DecodeItems(library.Record("item", 3, 53))
 	a, foe := party()[0], monster(1, 2)
 	foe.X = 1
 	b := Battle{Actors: []*Actor{a, foe}}
-	a.Items = []Item{stock[21], stock[55], stock[0], a.Items[3]} // sword, hand axe, two shields
+	a.Items = []model.Item{stock[21], stock[55], stock[0], a.Items[3]} // sword, hand axe, two shields
 	a.Items[3][0x34] = 0
 	b.chooseWeapons(a)
 	if a.Items[1][0x34] != 1 || a.Items[3][0x34] != 1 {
 		t.Fatal("throwable hand axe should beat half the sword even in melee, with best shield")
 	}
-	a.Items = []Item{stock[21], stock[12]} // sword and sling
+	a.Items = []model.Item{stock[21], stock[12]} // sword and sling
 	b.chooseWeapons(a)
 	if a.Items[0][0x34] != 1 {
 		t.Fatal("adjacent enemy should prevent sling choice")
@@ -78,7 +82,7 @@ func TestAIWeaponThrowers(t *testing.T) {
 	if a.Items[1][0x34] != 1 {
 		t.Fatal("sling needs no ammunition")
 	}
-	a.Items = append(a.Items, items(library.Record("item", 3, 54))[0])
+	a.Items = append(a.Items, model.DecodeItems(library.Record("item", 3, 54))[0])
 	a.aiTarget = monster(1, 22)
 	b.chooseWeapons(a)
 	if a.Items[2][0x34] != 1 {

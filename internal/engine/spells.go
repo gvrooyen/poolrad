@@ -121,7 +121,7 @@ func (a *Actor) spendSpell(id int) bool {
 
 func (a *Actor) scrollIndex(id int) int {
 	for i, it := range a.Items {
-		if !it.isScroll() || it[0x34] == 0 || !slices.Contains(it[0x3c:], byte(id)) {
+		if !it.IsScroll() || it[0x34] == 0 || !slices.Contains(it[0x3c:], byte(id)) {
 			continue
 		}
 		if spells[id].Mage && it[0x2e] == 61 && a.Mage > 0 && (it[0x35] == 0 || a.active(18)) ||
@@ -148,7 +148,7 @@ func (a *Actor) readySpells(combat bool) []int {
 		add(v)
 	}
 	for _, it := range a.Items {
-		if it.isScroll() && it[0x34] != 0 {
+		if it.IsScroll() && it[0x34] != 0 {
 			for _, v := range it[0x3c:] {
 				if v > 0 && int(v) < len(spells) && a.scrollIndex(int(v)) >= 0 {
 					add(v)

@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"pool/internal/model"
 )
 
 const dosWorldSize = 0x3209 + 8*41
@@ -20,7 +22,7 @@ var dosArrays = [...]struct{ addr, offset, words int }{
 var effectSpell = [256]int{1: 1, 2: 2, 5: 5, 8: 6, 9: 7, 10: 8, 11: 10, 12: 12, 13: 13, 14: 14, 16: 18, 17: 19, 19: 22, 20: 24, 21: 25, 22: 26, 23: 28, 24: 29, 25: 30, 28: 32, 29: 33, 30: 34, 32: 36, 33: 38, 34: 40, 35: 42, 36: 44, 37: 45, 38: 35, 39: 48, 41: 54, 42: 55, 45: 52, 46: 53, 51: 27, 52: 23, 53: 21}
 
 func dosActor(ch, inventory, effects []byte) (*Actor, error) {
-	if len(ch) != 285 || len(inventory)%63 != 0 || len(effects)%9 != 0 {
+	if len(ch) != 285 || len(inventory)%len(model.Item{}) != 0 || len(effects)%9 != 0 {
 		return nil, fmt.Errorf("incomplete DOS character")
 	}
 	p := decodeActor(ch)
@@ -33,9 +35,9 @@ func dosActor(ch, inventory, effects []byte) (*Actor, error) {
 	}
 	p.Dead, p.Enemy, p.Controlled = ch[0x10c] == 6, ch[0x10e] != 0, ch[0x10f] != 0
 	p.Stoned = ch[0x10c] == 7
-	p.Items = items(inventory)
+	p.Items = model.DecodeItems(inventory)
 	for _, it := range p.Items {
-		if 2+16*(int(it[46])+1) > len(itemTable(library.Items)) {
+		if library.Items.Entry(it) == nil {
 			return nil, fmt.Errorf("invalid item for %s", p.Name)
 		}
 	}

@@ -136,7 +136,7 @@ func (g *game) rollHero(a *Actor) {
 func (a *Actor) refreshHero() {
 	a.Dex = a.Stats[3]
 	a.AC = 10 - a.dexArmor()
-	gear := a.gear(itemTable(library.Items), nil)
+	gear := a.gear(library.Items, nil)
 	a.THAC0 = 20 - gear.hit
 	a.Dice[0], a.Sides[0], a.Bonus[0] = gear.dice, gear.sides, gear.bonus
 	a.deriveLevels()

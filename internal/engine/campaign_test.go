@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"pool/internal/model"
 )
 
 // Supply compass directions through the normal keyboard loop. A repeated
@@ -376,8 +378,8 @@ func towerCampaign(t *testing.T, upgraded bool) {
 	if upgraded {
 		// The winning fixture carries a cloak, plate, shield and long sword
 		// from the treasure archives. Ready them only at the tower stairs.
-		for _, item := range []Item{items(library.Record("item", 2, 3))[1], items(library.Record("item", 4, 29))[7],
-			items(library.Record("item", 3, 27))[2], items(library.Record("item", 5, 35))[0]} {
+		for _, item := range []model.Item{model.DecodeItems(library.Record("item", 2, 3))[1], model.DecodeItems(library.Record("item", 4, 29))[7],
+			model.DecodeItems(library.Record("item", 3, 27))[2], model.DecodeItems(library.Record("item", 5, 35))[0]} {
 			item[0x34] = 0
 			fighter.Items = append(fighter.Items, item)
 		}

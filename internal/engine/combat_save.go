@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"pool/internal/audio"
+	"pool/internal/model"
 )
 
 // A fight can interrupt an ECL subroutine, a duel, or a night's rest. Save
@@ -15,7 +16,7 @@ type combatReplay struct {
 	Start, End      dosRandom
 	Rest, Speed     int
 	Enemies         []*Actor
-	Stock           []Item
+	Stock           []model.Item
 	Coins           [7]int
 	Inputs          []combatInput
 }

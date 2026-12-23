@@ -3,6 +3,8 @@ package engine
 import (
 	"math/rand"
 	"testing"
+
+	"pool/internal/model"
 )
 
 func missileBattle(a *Actor) (*Battle, *Actor) {
@@ -98,7 +100,7 @@ func TestMissileThrow(t *testing.T) {
 	if !b.shoot(a, m) || a.weaponName() != "Unarmed" || a.Sides[0] != 2 {
 		t.Fatal("last darts should leave mage unarmed")
 	}
-	a.Items = []Item{{0x2e: 2, 0x34: 1}}
+	a.Items = []model.Item{{0x2e: 2, 0x34: 1}}
 	b.Actors = append(b.Actors, &Actor{X: 1, Enemy: true, HP: 1})
 	if s, ok := b.missile(a, m); !ok || s.projectile != 3 || !b.shoot(a, m) || len(a.Items) != 0 {
 		t.Fatal("single hand axe can be thrown past an adjacent enemy")
@@ -106,7 +108,7 @@ func TestMissileThrow(t *testing.T) {
 }
 
 func TestMissileQuarrelsAndSling(t *testing.T) {
-	a := &Actor{HP: 10, Sides: [2]int{4}, Dice: [2]int{1}, Items: []Item{
+	a := &Actor{HP: 10, Sides: [2]int{4}, Dice: [2]int{1}, Items: []model.Item{
 		{0x2e: 46, 0x34: 1}, {0x2e: 73, 0x34: 1, 0x39: 5},
 	}}
 	b, m := missileBattle(a)
@@ -117,7 +119,7 @@ func TestMissileQuarrelsAndSling(t *testing.T) {
 	if !b.shoot(a, m) || a.Items[1][0x39] != 4 {
 		t.Fatal("expected one quarrel per round")
 	}
-	a.Items = []Item{{0x2e: 47, 0x34: 1}}
+	a.Items = []model.Item{{0x2e: 47, 0x34: 1}}
 	if s, ok := b.missile(a, m); !ok || s.projectile != 8 || !b.shoot(a, m) || len(a.Items) != 1 {
 		t.Fatal("sling should not consume ammunition")
 	}

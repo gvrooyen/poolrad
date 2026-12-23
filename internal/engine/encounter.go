@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"pool/internal/model"
 )
 
 func (g *game) setup(sprite, limit, pic int) {
@@ -84,7 +86,7 @@ func (g *game) duel(rolf bool) {
 	p := party[selected]
 	if rolf {
 		opponent := *p
-		opponent.Items = append([]Item(nil), p.Items...)
+		opponent.Items = append([]model.Item(nil), p.Items...)
 		opponent.Name = "ROLF"
 		opponent.Morale = 178
 		g.enemies = append(g.enemies, &opponent)

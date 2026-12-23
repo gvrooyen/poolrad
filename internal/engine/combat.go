@@ -6,6 +6,7 @@ import (
 	"image"
 
 	"pool/internal/audio"
+	"pool/internal/model"
 )
 
 type Actor struct {
@@ -25,7 +26,7 @@ type Actor struct {
 	Age                               int
 	Poisoned                          bool
 	Drained, LostHP                   int
-	Items                             []Item
+	Items                             []model.Item
 	DOSRecord, DOSExtras              []byte
 	Money, Stats                      [7]int
 	Saves                             [5]int
@@ -121,9 +122,9 @@ func monster(block, id int) *Actor {
 		a.DOSRecord = raw
 		a.Enemy = true
 		a.Icon = id
-		a.Items = items(library.Record("monitm", block, id))
+		a.Items = model.DecodeItems(library.Record("monitm", block, id))
 		// MONCHA's cached combat values can predate the MONITM loadout.
-		gear := a.gear(itemTable(library.Items), a.Items)
+		gear := a.gear(library.Items, a.Items)
 		a.Move = gear.speed
 		a.THAC0 = 60 - int(raw[0x2d]) - gear.hit
 		a.AC = 10 - gear.armor - a.dexArmor()
@@ -150,7 +151,7 @@ type Battle struct {
 	purseWeight                       int
 	noMagic, quickMagic               bool
 	coins                             [7]int
-	loot                              []Item
+	loot                              []model.Item
 	duel, noLoot                      bool
 	target                            *Actor
 	spellID                           int
@@ -440,7 +441,7 @@ func (b *Battle) attackMelee(a, t *Actor, left *[2]int, leaving bool) bool {
 			if leaving {
 				need -= 2 + t.dexArmor()
 				for _, it := range t.Items {
-					if w := itemTable(library.Items).entry(it); it[0x34] != 0 && w[0] == 1 {
+					if w := library.Items.Entry(it); it[0x34] != 0 && w[0] == 1 {
 						need -= int(w[6]&127) + int(int8(it[0x32]))
 					}
 				}

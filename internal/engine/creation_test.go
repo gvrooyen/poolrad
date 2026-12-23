@@ -3,6 +3,8 @@ package engine
 import (
 	"path/filepath"
 	"testing"
+
+	"pool/internal/model"
 )
 
 func TestCreateParty(t *testing.T) {
@@ -99,7 +101,7 @@ func TestVictoryExperience(t *testing.T) {
 	f.Stats[0] = 16
 	m := g.newHero(4, 0, 9, 0)
 	m.HP = 3
-	enemy := &Actor{Enemy: true, Reward: 30, Money: [7]int{3: 10}, Items: []Item{{0x32: 1, 0x34: 1, 0x3a: 1}}}
+	enemy := &Actor{Enemy: true, Reward: 30, Money: [7]int{3: 10}, Items: []model.Item{{0x32: 1, 0x34: 1, 0x3a: 1}}}
 	b := Battle{Actors: []*Actor{f, m, enemy, {HP: 0}, {Enemy: true, ran: true, Reward: 500}}, coins: [7]int{4: 2}}
 	b.next()
 	// 450 XP divided by two conscious heroes, then +10% or /3.

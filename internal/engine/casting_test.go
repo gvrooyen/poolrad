@@ -1,6 +1,10 @@
 package engine
 
-import "testing"
+import (
+	"testing"
+
+	"pool/internal/model"
+)
 
 func TestFireballSavesAndImmunity(t *testing.T) {
 	a := &Actor{HP: 100, Mage: 6}
@@ -56,7 +60,7 @@ func TestScrollRestoration(t *testing.T) {
 	p := g.Party[2]
 	g.Selected = 2
 	p.Spells = [21]byte{}
-	p.Items = []Item{{0x2e: 62, 0x34: 1, 0x3c: 56}}
+	p.Items = []model.Item{{0x2e: 62, 0x34: 1, 0x3c: 56}}
 	p.Drained, p.LostHP = 1, 7
 	hp, level := p.HP, p.Level
 	g.campCast()
