@@ -246,7 +246,7 @@ func (p *Actor) dosFiles(index int, funds [7]int) ([]byte, []byte, []byte) {
 		effects = append(effects, 0, 0, 0, 0)
 	}
 	for typ, id := range effectSpell {
-		if id != 0 && p.active(id) {
+		if id != 0 && p.Active(id) {
 			e := p.Effects[id]
 			n := max(0, e.Minutes)
 			effects = append(effects, byte(typ), byte(n), byte(n>>8), byte(e.Power), 1, 0, 0, 0, 0)

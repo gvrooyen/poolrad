@@ -1,5 +1,7 @@
 package engine
 
+import "pool/internal/magic"
+
 // Thresholds are indexed by component class and the level to be reached.
 var thresholds = [8][]int{
 	0: {0, 0, 1501, 3001, 6001, 13001, 27501},
@@ -163,8 +165,8 @@ func (p *Actor) deriveLevels() {
 	}
 	copy(p.Slots[3:], mage[:])
 	for id := 1; id <= 55; id++ {
-		s := spells[id]
-		if !s.Mage && p.Slots[s.slot()] > 0 {
+		s := magic.Spells[id]
+		if !s.Mage && p.Slots[s.Slot()] > 0 {
 			p.Known[id] = true
 		}
 	}

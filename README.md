@@ -70,7 +70,7 @@ Other conveniences you’ll find along the way:
 
 ![Tarry chooses spells to memorise beside the campfire at Sokal Keep](docs/screenshots/spellbook.png)
 
-For a look behind the campfire, start with [spell preparation](internal/engine/campmagic.go). For a monster’s view of the battlefield, try [the combat AI](internal/engine/ai.go). The [engine guide](docs/guide.md#change-the-rules) points to the other rules and explains how to replay the opening quests.
+For a look behind the campfire, start with [spell preparation](internal/magic/preparation.go). For a monster’s view of the battlefield, try [target selection](internal/ai/target.go). The [engine guide](docs/guide.md#change-the-rules) points to the other rules and explains how to replay the opening quests.
 
 With your game files in `data/` (or `PHLAN_DATA` set to the absolute path of your installation), you can run a complete campaign using keyboard inputs. This test creates its own party and needs no saved characters:
 

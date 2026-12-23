@@ -4,6 +4,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"pool/internal/combat"
+	"pool/internal/magic"
 )
 
 func (a *Actor) readyWeapon() (int, []byte) {
@@ -65,11 +68,17 @@ type missileShot struct {
 	ammo, projectile, shots, distance, reach int
 }
 
+func (b *Battle) adjacentEnemy(a *Actor) bool {
+	return slices.ContainsFunc(b.Actors, func(other *Actor) bool {
+		return other.Enemy != a.Enemy && !other.ran && other.HP > 0 && missileDistance(a, other) == 1
+	})
+}
+
 // FUN_10ba_2e8b: a thrown weapon is its own ammunition; a sling needs none.
 func (b *Battle) missile(a, t *Actor) (missileShot, bool) {
 	var s missileShot
-	if a == nil || t == nil || a.ran || t.ran || a.HP <= 0 || a.helpless() || t.HP <= 0 || a.Enemy == t.Enemy || t.hiddenFrom(a) ||
-		!inBattle(a.X, a.Y) || !inBattle(t.X, t.Y) {
+	if a == nil || t == nil || a.ran || t.ran || a.HP <= 0 || magic.Helpless(&a.Character) || t.HP <= 0 || a.Enemy == t.Enemy || t.hiddenFrom(a) ||
+		!combat.InBounds(a.X, a.Y) || !combat.InBounds(t.X, t.Y) {
 		return s, false
 	}
 	i, w := a.readyWeapon()
@@ -77,18 +86,14 @@ func (b *Battle) missile(a, t *Actor) (missileShot, bool) {
 		return s, false
 	}
 	s.distance, s.reach = missileDistance(a, t), int(w[12])-1
-	if s.distance <= 1 || s.distance > s.reach || !b.field.visible(a, t) {
+	if s.distance <= 1 || s.distance > s.reach || !b.field.Visible(a.footprint(), t.footprint()) {
 		return s, false
 	}
 	flags := w[14]
-	if flags&0x14 != 0x14 { // STR throwers can throw past an adjacent foe
-		for _, other := range b.Actors {
-			if other.Enemy != a.Enemy && !other.ran && other.HP > 0 && missileDistance(a, other) == 1 {
-				return s, false
-			}
-		}
+	if flags&0x14 != 0x14 && b.adjacentEnemy(a) { // STR throwers can throw past an adjacent foe
+		return s, false
 	}
-	s.shots = (a.speed(max(2, int(w[5]))) + b.Round%2) / 2
+	s.shots = (magic.Speed(&a.Character, max(2, int(w[5]))) + b.Round%2) / 2
 	if s.shots == 0 {
 		return s, false
 	}
@@ -168,7 +173,7 @@ func (b *Battle) shoot(a, t *Actor) bool {
 func (b *Battle) volley(a, t *Actor, s missileShot) int {
 	a.reveal()
 	b.animate(a, t, s.projectile)
-	if t.helpless() { // helpless: no counted attacks (FUN_3aae_1406)
+	if magic.Helpless(&t.Character) { // helpless: no counted attacks (FUN_3aae_1406)
 		b.hurt(a, t, t.HP+5)
 		return 0
 	}

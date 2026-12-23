@@ -5,7 +5,9 @@ import (
 	"strings"
 
 	"pool/internal/audio"
+	"pool/internal/magic"
 	"pool/internal/model"
+	"pool/internal/world"
 )
 
 const (
@@ -106,22 +108,10 @@ func (g *game) arrival() {
 	}
 }
 
-func (g *game) wall(x, y, d int) (int, int) {
-	if len(g.Geo) < 1026 {
-		return 0, 1
-	}
-	i := 2 + 16*(y&15) + (x & 15)
-	w := int(g.Geo[i+256*(d/2)] >> ((1 - d%2) * 4) & 15)
-	if w == 0 {
-		return 0, 1
-	}
-	return w, int(g.Geo[i+768] >> (d * 2) & 3)
-}
-func ahead(x, y, d int) (int, int) { return x + [4]int{0, 1, 0, -1}[d], y + [4]int{-1, 0, 1, 0}[d] }
 func (g *game) advance(force bool) {
 	x, y, d := g.position()
-	nx, ny := ahead(x, y, d)
-	_, pass := g.wall(x, y, d)
+	nx, ny := world.Ahead(x, y, d)
+	_, pass := world.Wall(g.Geo, x, y, d)
 	if !force {
 		if pass == 0 {
 			audio.Play(audio.Impact)
@@ -133,7 +123,7 @@ func (g *game) advance(force bool) {
 			options := []string{"Bash", "Pick"}
 			var caster *Actor
 			for _, p := range g.Party {
-				if p.countSpell(31) > 0 {
+				if magic.CountSpell(&p.Character, 31) > 0 {
 					caster = p
 					options = append(options, "Knock")
 					break
@@ -144,17 +134,13 @@ func (g *game) advance(force bool) {
 				return
 			}
 			if choice == 2 {
-				caster.spendSpell(31) // Knock passes through without changing the lock.
+				magic.SpendSpell(&caster.Character, 31) // Knock passes through without changing the lock.
 			} else if !g.unlock(pass, choice == 1) {
 				audio.Play(audio.Impact)
 				g.text = "The lock holds."
 				return
 			} else {
-				for _, side := range []int{d, d ^ 2} {
-					i := 770 + (y&15)*16 + (x & 15)
-					g.Geo[i] = g.Geo[i]&^(3<<(2*side)) | 1<<(2*side)
-					x, y = nx, ny
-				}
+				world.Unlock(g.Geo, x, y, d)
 			}
 			g.text = ""
 		}
@@ -174,9 +160,9 @@ func (g *game) advance(force bool) {
 }
 func (g *game) move() {
 	x, y, d := g.position()
-	nx, ny := ahead(x, y, d)
+	nx, ny := world.Ahead(x, y, d)
 	g.Mem[0x6dd5] = 0
-	if _, pass := g.wall(x, y, d); pass == 1 && (nx < 0 || ny < 0 || nx > 15 || ny > 15) {
+	if _, pass := world.Wall(g.Geo, x, y, d); pass == 1 && (nx < 0 || ny < 0 || nx > 15 || ny > 15) {
 		g.Mem[0x6dd5] = 1
 	}
 	g.run(0)

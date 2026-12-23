@@ -63,9 +63,16 @@ Walking away from an adjacent enemy can provoke an attack. Guard lets a characte
 
 ## Change the rules
 
-The [command](../cmd/poolrad/main.go) parses the launch options and starts [the engine](../internal/engine). The engine owns the game loop, rules and screens. Start with `ecl.go` for script instructions, `encounter.go` for encounter choices and `world.go` for exploration and persistent state. Combat, equipment and town services live in `combat.go`, `equipment.go` and `town.go`.
+The [command](../cmd/poolrad/main.go) parses the launch options and starts [the engine](../internal/engine). The engine runs the game loop, interprets adventure scripts in `ecl.go` and handles the screens. It also coordinates actions that need live game state, such as taking a combat turn, resolving a spell or visiting a shop.
 
-Four packages work independently of the rules:
+To change a rule, start with the package that makes the decision:
+
+- [world](../internal/world) reads walls, unlocks both sides of doors and checks wilderness travel. The engine’s `world.go` handles player choices and runs the scripts for each step.
+- [combat](../internal/combat) turns dungeon maps and wilderness tiles into battlefields, finds deployment positions and checks lines of sight. The engine’s `deployment.go` fits creatures into those positions in roster order.
+- [ai](../internal/ai) ranks targets, scores weapons and shields, and defines movement orders and spell priorities. The engine’s `ai.go` runs the turn and makes the random draws.
+- [magic](../internal/magic) defines spells, calculates enchantment modifiers and schedules scroll copying and memorization. The engine’s `campmagic.go` advances the clock and handles interruptions.
+
+These packages provide the records, game data and presentation:
 
 - [model](../internal/model) defines characters, inventory, world state and combat replay records. The engine adds live targeting and turn state to each character. `native_save.go` keeps those temporary fields out of saves, and `dos_save.go` handles transfers to and from DOS.
 - [assets](../internal/assets) finds DOS files, unpacks DAX records and reads the wilderness map.
@@ -87,9 +94,9 @@ The second command requires FFmpeg with libx264 and a new output filename. It re
 
 ## Limits and credits
 
-Combat uses a 50×25 battlefield with a scrolling 7×7 view. `battlefield.go` converts the surrounding GEO walls and doors to combat tiles. `wildfield.go` generates outdoor terrain from the current overland tile. `deployment.go` places the two sides, `tactics.go` handles reactions and morale, and `missiles.go` checks range, line of sight and ammunition.
+Combat uses a 50×25 battlefield with a scrolling 7×7 view. [Dungeon terrain](../internal/combat/field.go) comes from the surrounding GEO walls and doors. [Outdoor terrain](../internal/combat/wilderness.go) depends on the current overland tile. In the engine, `tactics.go` handles reactions and morale, and `missiles.go` checks range, line of sight and ammunition.
 
-Creatures occupy 1×1, 1×2, 2×1 or 2×2 cells according to their monster records. `ai.go` runs the computer turn for monsters, NPCs and Quick. It picks randomly from a distance-sorted list, remembers targets even behind walls and tries one of six movement orders. Only the manual Enter shortcut uses shortest-path pursuit. `ai_equipment.go` scores weapons and shields. `ai_magic.go` checks readied powers before queued spells, turning and new spells. During Quick, 2 also toggles magic.
+Creatures occupy 1×1, 1×2, 2×1 or 2×2 cells according to their monster records. Monsters, NPCs and Quick pick randomly from a distance-sorted list, remember targets even behind walls and try one of six movement orders. Only the manual Enter shortcut uses shortest-path pursuit. `ai_magic.go` checks readied powers before queued spells, turning and new spells. During Quick, 2 also toggles magic.
 
 `go test ./internal/engine -run 'TestAI|TestOgreRoom'` checks individual decisions and the six-orc and ogre encounter. With `start.exe` present, a test also compares 67 spell and item priority records against its data bytes. Exact DOS parity is unverified for crowded deployment, reactions, item charges, interrupted casting and monster effects. The AI can use readied wands and potions and pick multiple Hold Person targets. Manual casting still selects one Hold Person target and has no Use command.
 

@@ -1,4 +1,4 @@
-package engine
+package ai
 
 import (
 	"slices"
@@ -7,7 +7,7 @@ import (
 )
 
 // FUN_3334_128d scores only the small/medium damage fields, even for giants.
-func (a *Actor) weaponScore(it model.Item, w []byte, otherHands int) byte {
+func weaponScore(a *model.Character, undead bool, it model.Item, w []byte, otherHands int) byte {
 	if otherHands+int(w[1]) > 3 || it[0x36] != 0 || it[0x3d] == 0x53 ||
 		it[0x3e] == 0x84 && int(it[0x3d]&15) != a.Alignment {
 		return 0
@@ -19,7 +19,7 @@ func (a *Actor) weaponScore(it model.Item, w []byte, otherHands int) byte {
 	if int8(w[11]) > 0 {
 		score += 2 * w[11]
 	}
-	if it[0x2e] == 0x55 && a.aiTarget != nil && a.aiTarget.Undead > 0 {
+	if it[0x2e] == 0x55 && undead {
 		score = 8
 	}
 	if w[14]&8 != 0 {
@@ -33,8 +33,7 @@ func (a *Actor) weaponScore(it model.Item, w []byte, otherHands int) byte {
 
 // FUN_3334_13ca. Unlike manual Ready, Quick swaps first and fixes hands
 // afterwards. In particular a cursed shield can leave its wearer unarmed.
-func (b *Battle) chooseWeapons(a *Actor) {
-	table := library.Items
+func ChooseWeapons(a *model.Character, table model.ItemTable, undead, adjacent bool) []model.Item {
 	weapon, shield, otherHands := -1, -1, 0
 	var arrows, quarrels bool
 	for i, it := range a.Items {
@@ -58,7 +57,7 @@ func (b *Battle) chooseWeapons(a *Actor) {
 		}
 	}
 
-	dice, sides, bonus := a.naturalAttack()
+	dice, sides, bonus := a.NaturalAttack()
 	melee, ranged, bestShield := -1, -1, -1
 	meleeScore, rangedScore, shieldScore := byte(dice*sides+2*max(0, bonus)), byte(1), 0
 	for i, it := range a.Items {
@@ -68,7 +67,7 @@ func (b *Battle) chooseWeapons(a *Actor) {
 		}
 		switch t[0] {
 		case 0:
-			score := a.weaponScore(it, t, otherHands)
+			score := weaponScore(a, undead, it, t, otherHands)
 			if t[14]&0x18 != 0 && score > rangedScore {
 				ranged, rangedScore = i, score
 			}
@@ -90,9 +89,7 @@ func (b *Battle) chooseWeapons(a *Actor) {
 		flags := w[14]
 		ammo := flags&0x10 != 0 || flags == 0x0a || flags&1 != 0 && arrows || flags&0x80 != 0 && quarrels
 		throwableMelee := w[12] > 1 && flags&0x14 == 0x14
-		if ammo && (throwableMelee || !slices.ContainsFunc(b.Actors, func(foe *Actor) bool {
-			return foe.Enemy != a.Enemy && foe.HP > 0 && !foe.ran && missileDistance(a, foe) == 1
-		})) {
+		if ammo && (throwableMelee || !adjacent) {
 			pick = ranged
 		}
 	}
@@ -117,7 +114,7 @@ func (b *Battle) chooseWeapons(a *Actor) {
 		newShield = bestShield
 	}
 	if pick == weapon && newShield == shield {
-		return
+		return nil
 	}
 	next := slices.Clone(a.Items)
 	for _, i := range []int{weapon, shield} {
@@ -130,5 +127,5 @@ func (b *Battle) chooseWeapons(a *Actor) {
 			next[i][0x34] = 1
 		}
 	}
-	a.changeGear(table, next)
+	return next
 }

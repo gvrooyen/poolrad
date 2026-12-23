@@ -2,8 +2,9 @@ package engine
 
 import (
 	"fmt"
-	"slices"
 	"strings"
+
+	"pool/internal/magic"
 )
 
 func (g *game) advanceTime(minutes int) {
@@ -25,9 +26,9 @@ func (g *game) advanceClock(minutes int) {
 
 func (p *Actor) spellSummary() string {
 	var names []string
-	for id := 1; id < len(spells); id++ {
-		if n := p.countSpell(id); n > 0 {
-			names = append(names, fmt.Sprintf("%s x%d", spells[id].Name, n))
+	for id := 1; id < len(magic.Spells); id++ {
+		if n := magic.CountSpell(&p.Character, id); n > 0 {
+			names = append(names, fmt.Sprintf("%s x%d", magic.Spells[id].Name, n))
 		}
 	}
 	if len(names) == 0 {
@@ -36,163 +37,17 @@ func (p *Actor) spellSummary() string {
 	return strings.Join(names, ", ")
 }
 
-func (p *Actor) freeSlots() [6]int {
-	free := p.Slots
-	for _, b := range p.Spells {
-		if id := b & 127; id > 0 && id <= 55 {
-			free[spells[id].slot()]--
-		}
-	}
-	return free
-}
-
-func (p *Actor) memorize(id int) bool {
-	i := slices.Index(p.Spells[:], 0)
-	if i < 0 || id < 1 || id > 55 || !p.Known[id] || p.freeSlots()[spells[id].slot()] <= 0 {
-		return false
-	}
-	p.Spells[i] = byte(id) | 128
-	slices.SortFunc(p.Spells[:], func(a, b byte) int { return int(a&127) - int(b&127) })
-	return true
-}
-
-func (p *Actor) copyable() []int {
-	var ids []int
-	var marked [57]bool
-	for i := range p.Items {
-		it := &p.Items[i]
-		if !it.IsScroll() {
-			continue
-		}
-		if p.active(18) || it[0x2e] == 62 && p.Cleric > 0 {
-			it[0x35] = 0
-		}
-		if it[0x35] != 0 {
-			continue
-		}
-		for _, b := range it[0x3c:] {
-			id := int(b & 127)
-			if id == 0 || id > 55 || p.Known[id] || p.Slots[spells[id].slot()] == 0 {
-				continue
-			}
-			if b >= 128 {
-				marked[id] = true
-			} else if !marked[id] && !slices.Contains(ids, id) {
-				ids = append(ids, id)
-			}
-		}
-	}
-	return ids
-}
-
-func (p *Actor) markScroll(id int) {
-	for i := range p.Items {
-		it := &p.Items[i]
-		if it.IsScroll() && it[0x35] == 0 {
-			if j := slices.Index(it[0x3c:], byte(id)); j >= 0 {
-				it[0x3c+j] |= 128
-				return
-			}
-		}
-	}
-}
-
-// Scribes are processed in inventory order, then memorisations in slot
-// order. Re-scan after each scribe since removing a scroll shifts items.
-func (p *Actor) pending(scribe bool) []int {
-	var ids []int
-	collect := func(data []byte) {
-		for _, b := range data {
-			if b > 128 && b <= 128+55 {
-				ids = append(ids, int(b&127))
-			}
-		}
-	}
-	if scribe {
-		for _, it := range p.Items {
-			if it.IsScroll() {
-				collect(it[0x3c:])
-			}
-		}
-	} else {
-		collect(p.Spells[:])
-	}
-	return ids
-}
-
-func (p *Actor) clearMarks(scribe bool) {
-	if scribe {
-		for i := range p.Items {
-			it := &p.Items[i]
-			if it.IsScroll() {
-				for j := 0x3c; j < len(it); j++ {
-					it[j] &= 127
-				}
-			}
-		}
-	} else {
-		for i, b := range p.Spells {
-			if b >= 128 {
-				p.Spells[i] = 0
-			}
-		}
-	}
-}
-
 func (g *game) clearPending() {
 	for _, p := range g.Party {
-		p.clearMarks(true)
-		p.clearMarks(false)
+		magic.ClearMarks(&p.Character, true)
+		magic.ClearMarks(&p.Character, false)
 	}
-}
-
-func (p *Actor) consumeScroll(i, j int) {
-	it := &p.Items[i]
-	it[0x3c+j] = 0
-	if it[0x3c]|it[0x3d]|it[0x3e] == 0 {
-		p.Items = slices.Delete(p.Items, i, i+1)
-	} else {
-		it[0x30]--
-	}
-}
-
-func (p *Actor) finishSpell(id int) {
-	for i := range p.Items {
-		it := &p.Items[i]
-		if !it.IsScroll() {
-			continue
-		}
-		if j := slices.Index(it[0x3c:], byte(id)|128); j >= 0 {
-			p.Known[id] = true
-			p.consumeScroll(i, j)
-			return
-		}
-	}
-	if i := slices.Index(p.Spells[:], byte(id)|128); i >= 0 {
-		p.Spells[i] = byte(id)
-	}
-}
-
-// Each character pays their own base time once per rest, even when a
-// previous rest finished part of their list. All learn simultaneously.
-func (p *Actor) preparation() (baseMinutes, total int) {
-	for _, id := range append(p.pending(true), p.pending(false)...) {
-		level := spells[id].Level
-		baseMinutes = max(baseMinutes, 240)
-		if level >= 3 {
-			baseMinutes = 360
-		}
-		total += 15 * level
-	}
-	return baseMinutes, baseMinutes + total
 }
 
 func (g *game) rest(minutes int, healing *int) bool {
-	queue := make([][]int, len(g.Party))
-	due := make([]int, len(g.Party))
+	queue := make([][]magic.Lesson, len(g.Party))
 	for i, p := range g.Party {
-		queue[i] = append(p.pending(true), p.pending(false)...)
-		due[i], _ = p.preparation()
+		queue[i], _ = magic.Preparation(&p.Character)
 	}
 	for elapsed := 5; elapsed <= minutes; elapsed += 5 {
 		g.advanceTime(5)
@@ -201,13 +56,9 @@ func (g *game) rest(minutes int, healing *int) bool {
 			if *healing == 1440 && !p.Dead && !p.Stoned {
 				p.HP = min(p.MaxHP, p.HP+1)
 			}
-			if len(queue[i]) > 0 {
-				id := queue[i][0]
-				if elapsed == due[i]+15*spells[id].Level {
-					p.finishSpell(id)
-					queue[i] = queue[i][1:]
-					due[i] = elapsed
-				}
+			if len(queue[i]) > 0 && elapsed == queue[i][0].DueMinute {
+				magic.FinishSpell(&p.Character, queue[i][0].SpellID)
+				queue[i] = queue[i][1:]
 			}
 		}
 		*healing %= 1440
@@ -227,7 +78,7 @@ func (g *game) rest(minutes int, healing *int) bool {
 func (g *game) restPrompt() int {
 	minutes := 0
 	for _, p := range g.Party {
-		_, need := p.preparation()
+		_, need := magic.Preparation(&p.Character)
 		minutes = max(minutes, need)
 	}
 	unit := 2
@@ -262,7 +113,7 @@ func (g *game) bookPick(title string, ids []int) int {
 		options := []string{}
 		list := ids[page*size : min(len(ids), (page+1)*size)]
 		for i, id := range list {
-			s := spells[id]
+			s := magic.Spells[id]
 			class := "C"
 			if s.Mage {
 				class = "M"
@@ -284,19 +135,19 @@ func (g *game) bookPick(title string, ids []int) int {
 }
 
 func (g *game) confirmMarks(p *Actor, verb string, scribe bool) bool {
-	ids := p.pending(scribe)
+	ids := magic.Pending(&p.Character, scribe)
 	if len(ids) == 0 {
 		return false
 	}
 	var names []string
 	for _, id := range ids {
-		names = append(names, spells[id].Name)
+		names = append(names, magic.Spells[id].Name)
 	}
 	g.text = fmt.Sprintf("%s: %s these spells?\n%s", p.Name, verb, strings.Join(names, ", "))
 	if g.choose("Yes", "No") == 0 {
 		return true
 	}
-	p.clearMarks(scribe)
+	magic.ClearMarks(&p.Character, scribe)
 	return false
 }
 
@@ -306,7 +157,7 @@ func (g *game) prepare(scribe bool) {
 	if scribe {
 		verb = "Scribe"
 	}
-	if p.HP <= 0 || p.Dead || p.active(36) {
+	if p.HP <= 0 || p.Dead || p.Active(36) {
 		g.text = p.Name + " is in no condition to prepare spells."
 		return
 	}
@@ -318,18 +169,18 @@ func (g *game) prepare(scribe bool) {
 		var ids []int
 		title := p.Name + ": " + verb
 		if scribe {
-			ids = p.copyable()
+			ids = magic.Copyable(&p.Character)
 		} else {
-			free := p.freeSlots()
+			free := magic.FreeSlots(&p.Character)
 			for id := 1; id <= 55; id++ {
-				if p.Known[id] && free[spells[id].slot()] > 0 {
+				if p.Known[id] && free[magic.Spells[id].Slot()] > 0 {
 					ids = append(ids, id)
 				}
 			}
 			title += fmt.Sprintf("\nFree C:%v M:%v", free[:3], free[3:])
 		}
 		if len(ids) == 0 {
-			if len(p.pending(scribe)) == 0 {
+			if len(magic.Pending(&p.Character, scribe)) == 0 {
 				g.text = p.Name + " has no free spell slots."
 				if scribe {
 					g.text = "No copyable spells. Try Read Magic on hidden scrolls."
@@ -343,8 +194,8 @@ func (g *game) prepare(scribe bool) {
 			break
 		}
 		if scribe {
-			p.markScroll(id)
-		} else if !p.memorize(id) {
+			magic.MarkScroll(&p.Character, id)
+		} else if !magic.Memorize(&p.Character, id) {
 			break
 		}
 	}
@@ -357,17 +208,17 @@ func (g *game) campMenu() bool {
 	g.pic = 29
 	defer g.clearArt()
 	healing := 0
-	magic := false
+	inMagicMenu := false
 	for {
 		p := g.Party[g.Selected]
 		options := []string{"Save", "View", "Magic", "Rest", "Next", "Exit"}
-		if magic {
+		if inMagicMenu {
 			options = []string{"Exit", "Next", "Cast", "Memorize", "Scribe", "Display", "Rest"}
 		}
 		if g.text == "" {
-			_, need := p.preparation()
+			_, need := magic.Preparation(&p.Character)
 			g.text = "\nThe party makes camp..."
-			if magic || need != 0 {
+			if inMagicMenu || need != 0 {
 				g.text = fmt.Sprintf("%s\nPreparation: %dh %dm", p.Name, need/60, need%60)
 			}
 		}
@@ -377,25 +228,25 @@ func (g *game) campMenu() bool {
 		case "Save":
 			g.slotMenu("Save")
 		case "Exit":
-			if !magic {
+			if !inMagicMenu {
 				return false
 			}
-			magic = false
+			inMagicMenu = false
 		case "Next":
 			g.Selected = (g.Selected + 1) % len(g.Party)
 		case "View":
 			g.inspect()
 		case "Magic":
-			magic = true
+			inMagicMenu = true
 		case "Cast":
 			g.campCast()
 		case "Memorize", "Scribe":
 			g.prepare(cmd == "Scribe")
 		case "Display":
 			var names []string
-			for id := 1; id < len(spells); id++ {
-				if p.active(id) {
-					names = append(names, spells[id].Name)
+			for id := 1; id < len(magic.Spells); id++ {
+				if p.Active(id) {
+					names = append(names, magic.Spells[id].Name)
 				}
 			}
 			if len(names) == 0 {

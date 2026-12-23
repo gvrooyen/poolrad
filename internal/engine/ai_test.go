@@ -3,6 +3,7 @@ package engine
 import (
 	"testing"
 
+	"pool/internal/ai"
 	"pool/internal/model"
 )
 
@@ -90,7 +91,7 @@ func TestAIMovement(t *testing.T) {
 		t.Fatal("single-class mage advanced")
 	}
 	a.Class, a.preference = 2, 1
-	for _, d := range compass {
+	for _, d := range ai.Compass {
 		b.field[5+d.Y][5+d.X] = 6
 	}
 	s := advanceState{last: 8}

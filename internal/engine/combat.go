@@ -6,6 +6,8 @@ import (
 	"image"
 
 	"pool/internal/audio"
+	"pool/internal/combat"
+	"pool/internal/magic"
 	"pool/internal/model"
 )
 
@@ -58,7 +60,7 @@ func decodeActor(d []byte) *Actor {
 	for i := range a.Slots {
 		a.Slots[i] = int(d[0xb2+i])
 	}
-	for id := 1; id < len(spells); id++ {
+	for id := 1; id < len(magic.Spells); id++ {
 		a.Known[id] = d[0x32+id] == 1
 	}
 	a.Mage, a.Kind, a.Size, a.Race = int(d[0x9b]), int(d[0x9f]), int(d[0x6c]), int(d[0x2e])
@@ -120,7 +122,7 @@ func monster(block, id int) *Actor {
 }
 
 type Battle struct {
-	field                             battlefield
+	field                             combat.Field
 	Actors                            []*Actor
 	Turn, Round, Moves                int
 	Log                               string
@@ -159,7 +161,7 @@ func (g *game) battle() *Battle {
 	}
 	for _, a := range b.Actors {
 		// Keep an unplaced hero in the initiative list but off the field.
-		a.ran = !inBattle(a.X, a.Y)
+		a.ran = !combat.InBounds(a.X, a.Y)
 		a.delayed, a.turned, a.usedTurn = false, false, false
 		a.aiTarget, a.preference, a.autoCast = nil, 0, false
 		a.displaced = a.Traits[89]
@@ -232,7 +234,7 @@ func (b *Battle) next() {
 			share = b.victoryShare()
 			for _, a := range b.Actors {
 				a.bleeding = 0
-				if !a.Enemy && !a.ran && a.HP > 0 && !a.active(36) {
+				if !a.Enemy && !a.ran && a.HP > 0 && !a.Active(36) {
 					a.award(share)
 				}
 				if a.recovery > 0 {
@@ -317,7 +319,7 @@ func (b *Battle) next() {
 			b.next()
 			return
 		}
-		if a.helpless() {
+		if magic.Helpless(&a.Character) {
 			continue
 		}
 		if !a.delayed {
@@ -338,8 +340,6 @@ func (b *Battle) at(x, y int) *Actor {
 	}
 	return nil
 }
-
-func inBattle(x, y int) bool { return x >= 0 && y >= 0 && x < BattleWidth && y < BattleHeight }
 
 func (b *Battle) rollDamage(a, t *Actor, hand int) int {
 	dice, sides, bonus := a.Dice[hand], a.Sides[hand], a.Bonus[hand]
@@ -376,7 +376,7 @@ func (b *Battle) attacks(a *Actor) [2]int {
 	}
 	var left [2]int
 	for hand, rate := range a.Attacks {
-		left[hand] = (a.speed(rate) + (b.Round+1)%2) / 2
+		left[hand] = (magic.Speed(&a.Character, rate) + (b.Round+1)%2) / 2
 	}
 	return left
 }
@@ -405,7 +405,7 @@ func (b *Battle) attackMelee(a, t *Actor, left *[2]int, leaving bool) bool {
 	a.attacked = true
 	a.reveal()
 	b.animate(a, t, -1)
-	if t.helpless() {
+	if magic.Helpless(&t.Character) {
 		*left = [2]int{}
 		b.hurt(a, t, t.HP+5)
 		return true
@@ -465,7 +465,7 @@ func (b *Battle) applyDamage(a, t *Actor, damage int, fireOrAcid bool) {
 	if t.casting != 0 {
 		if t.autoCast {
 			// FUN_10ba_148b uses the current character, not the victim.
-			b.Actors[b.Turn].spendSpell(t.casting)
+			magic.SpendSpell(&b.Actors[b.Turn].Character, t.casting)
 			t.autoCast = false
 		} else {
 			t.initiative = 0
@@ -492,7 +492,7 @@ func (b *Battle) applyDamage(a, t *Actor, damage int, fireOrAcid bool) {
 		}
 		b.effect(t, 11)
 		if !t.Enemy {
-			for cell := range cellsOf(t.footprint()) {
+			for cell := range combat.Cells(t.footprint()) {
 				b.field[cell.Y][cell.X] = 31
 			}
 		}
@@ -519,7 +519,7 @@ func (b *Battle) pursue(a *Actor) {
 				continue
 			}
 			var t *Actor
-			for cell := range cellsOf(a.footprint().Add(q.Sub(start))) {
+			for cell := range combat.Cells(a.footprint().Add(q.Sub(start))) {
 				if other := b.at(cell.X, cell.Y); other != nil && other.Enemy != a.Enemy && !other.hiddenFrom(a) {
 					t = other
 					break
@@ -620,12 +620,12 @@ func (b *Battle) Act(action string) {
 			return
 		}
 		x, y := a.X+d.X, a.Y+d.Y
-		if !inBattle(x, y) {
+		if !combat.InBounds(x, y) {
 			b.escape(a)
 			break
 		}
 		t := b.at(x, y)
-		if !b.field.open(x, y) || (t != nil && t.Enemy == a.Enemy) {
+		if !b.field.Open(x, y) || (t != nil && t.Enemy == a.Enemy) {
 			b.Log = "Blocked"
 			return
 		}

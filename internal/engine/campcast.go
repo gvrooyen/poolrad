@@ -1,11 +1,15 @@
 package engine
 
-import "fmt"
+import (
+	"fmt"
+
+	"pool/internal/magic"
+)
 
 func (g *game) campCast() {
 	a := g.Party[g.Selected]
 	b := Battle{Actors: g.Party, rng: g.rng, camp: true, noMagic: g.Mem[0x49e5] != 0}
-	ids := a.readySpells(false)
+	ids := magic.ReadySpells(&a.Character, false)
 	if !b.canCast(a) || len(ids) == 0 {
 		g.text = a.Name + " cannot cast here."
 		return
@@ -27,11 +31,11 @@ func (g *game) campCast() {
 	}
 	for i := 0; ; {
 		t := targets[i]
-		g.text = fmt.Sprintf("%s: %s\nOn %s   HP %d/%d", a.Name, spells[id].Name, t.Name, t.HP, t.MaxHP)
-		if spells[id].Target == group {
-			g.text = a.Name + ": " + spells[id].Name + " on party"
+		g.text = fmt.Sprintf("%s: %s\nOn %s   HP %d/%d", a.Name, magic.Spells[id].Name, t.Name, t.HP, t.MaxHP)
+		if magic.Spells[id].Target == magic.Group {
+			g.text = a.Name + ": " + magic.Spells[id].Name + " on party"
 		}
-		if a.countSpell(id) == 0 {
+		if magic.CountSpell(&a.Character, id) == 0 {
 			g.text += "\nUse scroll"
 		}
 		switch g.choose("Cast", "Next", "Prev", "Exit") {

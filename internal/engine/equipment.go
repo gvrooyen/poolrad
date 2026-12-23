@@ -10,18 +10,11 @@ import (
 
 type gearStats struct{ armor, save, speed, hit, dice, sides, bonus int }
 
-func (a *Actor) naturalAttack() (dice, sides, bonus int) {
-	if d := a.DOSRecord; len(d) > 0xa7 {
-		return int(d[0xa3]), int(d[0xa5]), int(int8(d[0xa7]))
-	}
-	return 1, 2, 0 // newly created PCs
-}
-
 // Compute only equipment contributions, so changing gear leaves all unrelated
 // modifiers in the saved combat stats intact (FUN_10ba_0bb8).
 func (a *Actor) gear(table model.ItemTable, inventory []model.Item) gearStats {
 	g := gearStats{speed: 12}
-	g.dice, g.sides, g.bonus = a.naturalAttack()
+	g.dice, g.sides, g.bonus = a.NaturalAttack()
 	armor, ring, arrows, bolts := 0, 0, 0, 0
 	strength := true
 	if d := a.DOSRecord; len(d) > 0xaa && a.Enemy {

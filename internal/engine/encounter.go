@@ -5,7 +5,9 @@ import (
 	"slices"
 	"strings"
 
+	"pool/internal/magic"
 	"pool/internal/model"
+	"pool/internal/world"
 )
 
 func (g *game) setup(sprite, limit, pic int) {
@@ -20,11 +22,11 @@ func (g *game) setup(sprite, limit, pic int) {
 	x, y, d := g.position()
 	distance := 0
 	for distance < min(2, limit) {
-		if w, _ := g.wall(x, y, d); !g.outside() && w != 0 {
+		if w, _ := world.Wall(g.Geo, x, y, d); !g.outside() && w != 0 {
 			break
 		}
 		distance++
-		x, y = ahead(x, y, d)
+		x, y = world.Ahead(x, y, d)
 	}
 	g.write(0x6dc1, distance)
 }
@@ -112,7 +114,7 @@ func (g *game) combat() {
 	if len(g.enemies) == 0 {
 		var recipients []*Actor
 		for _, a := range g.Party {
-			if a.HP > 0 && !a.active(36) {
+			if a.HP > 0 && !a.Active(36) {
 				recipients = append(recipients, a)
 			}
 		}
@@ -143,7 +145,7 @@ func (g *game) combat() {
 	g.text = ""
 	manual := func() {
 		for _, p := range g.Party {
-			if p.Morale < 128 && !p.active(36) {
+			if p.Morale < 128 && !p.Active(36) {
 				p.Controlled = false
 			}
 		}
@@ -158,7 +160,7 @@ func (g *game) combat() {
 	}
 	for !b.Done {
 		a := b.Actors[b.Turn]
-		computer := a.Enemy || a.Morale >= 128 || b.Turn >= len(g.Party) || a.active(36) || a.autoCast
+		computer := a.Enemy || a.Morale >= 128 || b.Turn >= len(g.Party) || a.Active(36) || a.autoCast
 		if a.Controlled || computer {
 			b.show("auto")
 			if a.Controlled || computer {
@@ -280,7 +282,7 @@ func (g *game) aim(action string) {
 	b := g.fight
 	a := b.Actors[b.Turn]
 	if action == "cast" {
-		ids := a.readySpells(true)
+		ids := magic.ReadySpells(&a.Character, true)
 		if !b.canCast(a) || len(ids) == 0 {
 			b.Log = "Cannot cast"
 			return
@@ -289,10 +291,10 @@ func (g *game) aim(action string) {
 		for i := 0; ; {
 			id := ids[i]
 			source := "Scroll"
-			if n := a.countSpell(id); n > 0 {
+			if n := magic.CountSpell(&a.Character, id); n > 0 {
 				source = fmt.Sprintf("Ready: %d", n)
 			}
-			b.Log = fmt.Sprintf("Spell %d of %d\n%s\nLevel %d\n%s", i+1, len(ids), spells[id].Name, spells[id].Level, source)
+			b.Log = fmt.Sprintf("Spell %d of %d\n%s\nLevel %d\n%s", i+1, len(ids), magic.Spells[id].Name, magic.Spells[id].Level, source)
 			switch g.choose("Cast", "Next", "Prev", "Exit") {
 			case 0:
 				b.spellID = id
@@ -315,7 +317,7 @@ func (g *game) aim(action string) {
 			if !b.validSpellTarget(a, t, b.spellID) {
 				continue
 			}
-		} else if !t.Enemy || t.HP == 0 || t.ran || t.hiddenFrom(a) || !b.field.visible(a, t) {
+		} else if !t.Enemy || t.HP == 0 || t.ran || t.hiddenFrom(a) || !b.field.Visible(a.footprint(), t.footprint()) {
 			continue
 		}
 		targets = append(targets, t)
@@ -332,7 +334,7 @@ func (g *game) aim(action string) {
 		b.target = t
 		verb := "Attack"
 		if action == "cast" {
-			verb = spells[b.spellID].Name
+			verb = magic.Spells[b.spellID].Name
 		} else if b.canShoot(a, t) {
 			verb = "Fire"
 		} else if missileDistance(a, t) > 1 {

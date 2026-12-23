@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"math/rand"
 	"testing"
+
+	"pool/internal/combat"
 )
 
 func TestMapFields(t *testing.T) {
@@ -21,8 +23,8 @@ func TestMapFields(t *testing.T) {
 		g.Area = test.area
 		g.Geo = library.Record("geo", test.disk, test.area)
 		g.Mem[posX], g.Mem[posY] = uint16(test.x), uint16(test.y)
-		var f battlefield
-		g.mapField(&f)
+		var f combat.Field
+		f.Dungeon(g.battleSite())
 		h := sha256.New()
 		for _, row := range f {
 			h.Write(row[:])
@@ -38,12 +40,12 @@ func TestBattleWall(t *testing.T) {
 	a.Dex = 23
 	b := battle([]*Actor{a}, []*Actor{m}, rand.New(rand.NewSource(2)))
 	a.X, a.Y, m.X, m.Y = 10, 10, 12, 10
-	for y := range BattleHeight {
+	for y := range combat.Height {
 		b.field[y][11] = 6
 	}
-	b.field[13][11] = floor
+	b.field[13][11] = combat.Floor
 	b.Act("right")
-	if b.Moves != 24 || a.X != 10 || b.field.visible(a, m) {
+	if b.Moves != 24 || a.X != 10 || b.field.Visible(a.footprint(), m.footprint()) {
 		t.Fatal("wall failed to block movement or sight")
 	}
 	b.Moves = 7 // two straight steps and one diagonal
@@ -53,7 +55,7 @@ func TestBattleWall(t *testing.T) {
 	}
 	// Across the doorway rather than along the solid wall.
 	a.X, m.Y = 10, 13
-	if !b.field.visible(a, m) {
+	if !b.field.Visible(a.footprint(), m.footprint()) {
 		t.Fatal("doorway blocked sight")
 	}
 }

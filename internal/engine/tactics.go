@@ -5,6 +5,7 @@ import (
 	"image"
 
 	"pool/internal/audio"
+	"pool/internal/magic"
 )
 
 var directions = map[string]image.Point{
@@ -26,7 +27,7 @@ func (b *Battle) step(a *Actor, p image.Point) bool {
 	destination := a.footprint().Add(p.Sub(image.Pt(a.X, a.Y)))
 	adjacent := destination.Inset(-1)
 	for _, t := range b.opponents(a, 1, false) {
-		if !t.helpless() && !a.hiddenFrom(t) && !adjacent.Overlaps(t.footprint()) {
+		if !magic.Helpless(&t.Character) && !a.hiddenFrom(t) && !adjacent.Overlaps(t.footprint()) {
 			if t.initiative == 0 && t.engaged > 0 && (toward(t, a)-t.facing+2)&7 > 4 {
 				continue
 			}
@@ -52,7 +53,7 @@ func (b *Battle) step(a *Actor, p image.Point) bool {
 		b.show("step")
 	}
 	for _, t := range b.opponents(a, 1, false) {
-		if t.Guarding && !t.helpless() {
+		if t.Guarding && !magic.Helpless(&t.Character) {
 			t.Guarding = false
 			// A guard carried across the round boundary spends its pending turn.
 			t.initiative = 0
@@ -63,7 +64,7 @@ func (b *Battle) step(a *Actor, p image.Point) bool {
 		}
 	}
 	b.breathe(a)
-	return !a.helpless()
+	return !magic.Helpless(&a.Character)
 }
 
 func (b *Battle) dying() *Actor {
@@ -90,7 +91,7 @@ func (b *Battle) movement(a *Actor) int {
 	if m < 1 || m > 96 {
 		m = 1
 	}
-	return a.speed(2 * m)
+	return magic.Speed(&a.Character, 2*m)
 }
 
 func (b *Battle) opposition(a *Actor) (int, bool) {
@@ -98,7 +99,7 @@ func (b *Battle) opposition(a *Actor) (int, bool) {
 	for _, t := range b.Actors {
 		if t.Enemy != a.Enemy && t.HP > 0 && !t.ran {
 			fast = max(fast, b.movement(t)/2)
-			seen = seen || b.field.visible(a, t)
+			seen = seen || b.field.Visible(a.footprint(), t.footprint())
 		}
 	}
 	return fast, seen
@@ -119,13 +120,13 @@ func (b *Battle) escape(a *Actor) {
 }
 
 func (a *Actor) moraleScore(m int) int {
-	if a.active(10) {
+	if a.Active(10) {
 		return 100
 	}
-	if a.active(1) {
+	if a.Active(1) {
 		m += 5
 	}
-	if a.active(2) {
+	if a.Active(2) {
 		m = max(0, m-5)
 	}
 	return m
@@ -185,7 +186,7 @@ func (b *Battle) turnUndead(a *Actor) {
 	for i := 0; i < count; i++ {
 		var best *Actor
 		for _, t := range b.Actors {
-			if t.Enemy == a.Enemy || t.ran || t.HP <= 0 || t.Undead < 1 || t.Undead > 10 || t.turned || !b.field.visible(a, t) {
+			if t.Enemy == a.Enemy || t.ran || t.HP <= 0 || t.Undead < 1 || t.Undead > 10 || t.turned || !b.field.Visible(a.footprint(), t.footprint()) {
 				continue
 			}
 			if best == nil || t.Undead < best.Undead || t.Undead == best.Undead && missileDistance(a, t) < missileDistance(a, best) {

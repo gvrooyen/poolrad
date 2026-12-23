@@ -9,6 +9,7 @@ import (
 
 	"pool/internal/audio"
 	"pool/internal/model"
+	"pool/internal/world"
 )
 
 // ECL uses word variables and a byte-addressed, writable script in one address space.
@@ -17,7 +18,7 @@ func (g *game) read(a int) int {
 	p := g.Party[g.Selected]
 	switch a {
 	case 0xc04e:
-		w, _ := g.wall(x, y, d)
+		w, _ := world.Wall(g.Geo, x, y, d)
 		return w
 	case 0xc04f:
 		if len(g.Geo) > 0 {
@@ -347,7 +348,7 @@ func (g *game) run(vector int) {
 				switch {
 				case a.kind == 0 && x == 0:
 					// Effect 19 is Find Traps, spell 22 (not Shield).
-					if y == 19 && p.active(22) || y < len(p.Traits) && p.Traits[y] {
+					if y == 19 && p.Active(22) || y < len(p.Traits) && p.Traits[y] {
 						found = 1
 					}
 				case a.addr == 0x6ba7:

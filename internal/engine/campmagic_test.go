@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"pool/internal/magic"
 	"pool/internal/model"
 )
 
@@ -22,8 +23,8 @@ func campKeys(t *testing.T, keys string) func(*game) string {
 func TestCampMemorize(t *testing.T) {
 	g := newGame(1, campKeys(t, "nnmm1enmem1eyrree"))
 	p := g.Party[2]
-	p.spendSpell(3)
-	if g.campMenu() || g.Selected != 2 || p.countSpell(1) != 1 || p.countSpell(3) != 4 {
+	magic.SpendSpell(&p.Character, 3)
+	if g.campMenu() || g.Selected != 2 || magic.CountSpell(&p.Character, 1) != 1 || magic.CountSpell(&p.Character, 3) != 4 {
 		t.Fatal("expected one Bless and four ready cures", p.Spells)
 	}
 	if g.Mem[0x49c9] != 4 || g.Mem[0x49c8] != 1 || g.Mem[0x49c7] != 5 {
@@ -34,23 +35,29 @@ func TestCampMemorize(t *testing.T) {
 func TestMemorizeLimitsAndPartialRest(t *testing.T) {
 	g := newGame(1, nil)
 	p := g.Party[4]
-	if p.memorize(21) || p.memorize(56) || !p.spendSpell(21) || !p.memorize(21) || p.memorize(21) || p.countSpell(21) != 2 {
+	if magic.Memorize(&p.Character, 21) || magic.Memorize(&p.Character, 56) {
+		t.Fatal("accepted a spell with no available slot")
+	}
+	if !magic.SpendSpell(&p.Character, 21) || !magic.Memorize(&p.Character, 21) {
+		t.Fatal("could not replace a spent spell")
+	}
+	if magic.Memorize(&p.Character, 21) || magic.CountSpell(&p.Character, 21) != 2 {
 		t.Fatal("ready and pending must both use slots", p.Spells)
 	}
-	if !p.memorize(31) || !slices.Equal(p.pending(false), []int{21, 31}) {
+	if !magic.Memorize(&p.Character, 31) || !slices.Equal(magic.Pending(&p.Character, false), []int{21, 31}) {
 		t.Fatal("wrong preparation order", p.Spells)
 	}
 	healing := 0
 	g.rest(255, &healing)
-	if p.countSpell(21) != 3 || p.countSpell(31) != 0 {
+	if magic.CountSpell(&p.Character, 21) != 3 || magic.CountSpell(&p.Character, 31) != 0 {
 		t.Fatal("first spell should be ready", p.Spells)
 	}
 	g.rest(30, &healing)
-	if p.countSpell(31) != 0 {
+	if magic.CountSpell(&p.Character, 31) != 0 {
 		t.Fatal("second rest skipped base time")
 	}
 	g.clearPending()
-	if len(p.pending(false)) != 0 || p.countSpell(21) != 3 {
+	if len(magic.Pending(&p.Character, false)) != 0 || magic.CountSpell(&p.Character, 21) != 3 {
 		t.Fatal("camp exit removed wrong spells")
 	}
 }
@@ -60,29 +67,29 @@ func TestScribeBeforeMemorization(t *testing.T) {
 	p := g.Party[4]
 	p.Slots[5] = 1
 	p.Items = []model.Item{{0x2e: 61, 0x30: 211, 0x35: 1, 0x3c: 47, 0x3d: 48}, {0x2e: 61, 0x3c: 47}, {0x3c: 200}}
-	if !slices.Equal(p.copyable(), []int{47}) {
+	if !slices.Equal(magic.Copyable(&p.Character), []int{47}) {
 		t.Fatal("hidden scroll was readable")
 	}
 	p.Effects[18].Minutes = 2
-	if !slices.Equal(p.copyable(), []int{47, 48}) {
+	if !slices.Equal(magic.Copyable(&p.Character), []int{47, 48}) {
 		t.Fatal("Read Magic failed")
 	}
-	p.markScroll(47)
-	if !slices.Equal(p.copyable(), []int{48}) || !p.memorize(31) {
+	magic.MarkScroll(&p.Character, 47)
+	if !slices.Equal(magic.Copyable(&p.Character), []int{48}) || !magic.Memorize(&p.Character, 31) {
 		t.Fatal("duplicate scribe or no slot for Knock")
 	}
-	if _, need := p.preparation(); need != 435 {
+	if _, need := magic.Preparation(&p.Character); need != 435 {
 		t.Fatal(need)
 	}
 	healing := 0
 	g.rest(405, &healing)
-	if !p.Known[47] || p.countSpell(31) != 0 || p.Items[0][0x30] != 210 || p.Items[0][0x35] != 0 || p.active(18) {
+	if !p.Known[47] || magic.CountSpell(&p.Character, 31) != 0 || p.Items[0][0x30] != 210 || p.Items[0][0x35] != 0 || p.Active(18) {
 		t.Fatal("scribe did not finish first")
 	}
-	p.markScroll(48)
+	magic.MarkScroll(&p.Character, 48)
 	g.rest(435, &healing)
 	g.clearPending()
-	if len(p.Items) != 2 || p.Items[1][0x3c] != 200 || !p.Known[48] || p.countSpell(31) != 1 {
+	if len(p.Items) != 2 || p.Items[1][0x3c] != 200 || !p.Known[48] || magic.CountSpell(&p.Character, 31) != 1 {
 		t.Fatal("scroll consumption or charge corruption", p.Items)
 	}
 }
@@ -107,7 +114,7 @@ func TestCampKnock(t *testing.T) {
 	p.Spells[0] = 31
 	p.Effects[18].Minutes = 2
 	g.advance(false)
-	if g.Mem[posY] != 15 || g.Geo[770] != 2 || p.countSpell(31) != 0 || p.Effects[18].Minutes != 1 {
+	if g.Mem[posY] != 15 || g.Geo[770] != 2 || magic.CountSpell(&p.Character, 31) != 0 || p.Effects[18].Minutes != 1 {
 		t.Fatal("Knock should spend one spell, move and leave the lock intact")
 	}
 }

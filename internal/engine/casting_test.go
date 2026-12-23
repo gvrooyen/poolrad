@@ -3,6 +3,7 @@ package engine
 import (
 	"testing"
 
+	"pool/internal/magic"
 	"pool/internal/model"
 )
 
@@ -30,7 +31,7 @@ func TestInterruptCast(t *testing.T) {
 		t.Fatal("expected pending fireball")
 	}
 	b.hurt(target, a, 1)
-	if a.casting != 0 || a.castTarget != nil || a.initiative != 0 || a.countSpell(47) != 0 {
+	if a.casting != 0 || a.castTarget != nil || a.initiative != 0 || magic.CountSpell(&a.Character, 47) != 0 {
 		t.Fatal("interruption must cost the spell and turn")
 	}
 }
@@ -41,7 +42,7 @@ func TestCloudExposure(t *testing.T) {
 	undead := &Actor{Character: model.Character{X: 4, Y: 1, HP: 20, Undead: 1}}
 	b.Actors = append(b.Actors, undead)
 	b.resolve(a, target, 34)
-	if !target.active(34) || undead.active(34) || !b.inCloud(4, 1) || b.inCloud(5, 1) {
+	if !target.Active(34) || undead.Active(34) || !b.inCloud(4, 1) || b.inCloud(5, 1) {
 		t.Fatal("incorrect cloud footprint or immunity")
 	}
 	a.X = 4

@@ -3,10 +3,9 @@ package engine
 import (
 	"slices"
 
+	"pool/internal/magic"
 	"pool/internal/model"
 )
-
-func (a *Actor) active(id int) bool { return a.Effects[id].Minutes != 0 }
 
 func (a *Actor) changeStrength(str, percent int) {
 	table := library.Items
@@ -18,7 +17,7 @@ func (a *Actor) changeStrength(str, percent int) {
 }
 
 func (a *Actor) removeMagic(id int) {
-	if !a.active(id) {
+	if !a.Active(id) {
 		return
 	}
 	e := a.Effects[id]
@@ -65,60 +64,14 @@ func (a *Actor) tickMagic(minutes int) {
 	a.Sleeping = max(0, a.Sleeping-minutes)
 }
 
-func (a *Actor) helpless() bool {
-	return a.Sleeping > 0 || a.active(23) || a.active(49) || a.active(27) || a.Effects[34].Power > 1
-}
-
 func (a *Actor) reveal() { a.removeMagic(30); a.removeMagic(50) }
 
 func (a *Actor) hiddenFrom(attacker *Actor) bool {
-	return attacker.Enemy != a.Enemy && (a.active(45) && a.initiative > 0 || (a.active(30) || a.active(50)) && !attacker.active(29))
-}
-
-func (a *Actor) speed(rate int) int {
-	if a.active(48) {
-		return rate * 2
-	}
-	if a.active(55) {
-		return rate / 2
-	}
-	return rate
-}
-
-func (a *Actor) armorClass() int {
-	ac := a.AC
-	if a.active(19) {
-		ac = min(ac, 3)
-	}
-	if a.active(38) {
-		ac += 4
-	}
-	if a.active(34) {
-		ac += 2
-	}
-	return ac
-}
-
-func (a *Actor) rollModifier() int {
-	n := 0
-	if a.active(38) {
-		n -= 4
-	}
-	if a.active(44) {
-		n -= 4
-	}
-	if a.active(42) {
-		if a.Effects[42].Enemy == a.Enemy {
-			n++
-		} else {
-			n--
-		}
-	}
-	return n
+	return attacker.Enemy != a.Enemy && (a.Active(45) && a.initiative > 0 || (a.Active(30) || a.Active(50)) && !attacker.Active(29))
 }
 
 func (a *Actor) toHit(t *Actor) int {
-	need := a.THAC0 - t.armorClass() - a.hitBonus - a.rollModifier()
+	need := a.THAC0 - magic.ArmorClass(&t.Character) - a.hitBonus - magic.RollModifier(&a.Character)
 	if t.Kind == 1 && t.Size == 1 {
 		if a.Traits[26] && slices.Contains([]string{"ORC", "ORC LEADER", "GOBLIN", "GOBLIN LEADER", "HOBGOBLIN", "HOBGOBLIN CHIEF", "GAGOOL", "MACE"}, t.Name) ||
 			a.Traits[18] && slices.Contains([]string{"KOBOLD", "KOBOLD LEADER", "GOBLIN", "GOBLIN LEADER"}, t.Name) {
@@ -128,17 +81,17 @@ func (a *Actor) toHit(t *Actor) int {
 	if a.Kind == 1 && (t.Traits[47] && a.Size == 2 && slices.Contains([]string{"OGRE", "OGRE LEADER", "TROLL", "FIRE GIANT", "HILL GIANT", "FROST GIANT", "STONE GIANT", "CLOUD GIANT"}, a.Name) || t.Traits[48] && (a.Name == "BUGBEAR" || a.Name == "GNOLL")) {
 		need += 4
 	}
-	if a.active(1) {
+	if a.Active(1) {
 		need--
 	}
-	if a.active(2) {
+	if a.Active(2) {
 		need++
 	}
 	return need
 }
 
 func (a *Actor) weaponDamage(n int) int {
-	if a.active(33) {
+	if a.Active(33) {
 		n -= n / 4
 	}
 	return n
@@ -148,7 +101,7 @@ func (b *Battle) saves(a, t *Actor, category, bonus int) bool {
 	if category == 0 && (t.Traits[111] || t.Traits[125]) {
 		return true
 	}
-	bonus += t.SaveBonus + t.rollModifier()
+	bonus += t.SaveBonus + magic.RollModifier(&t.Character)
 	if category == 0 && t.Traits[90] || (category == 2 || category == 4) && t.Traits[97] {
 		for _, threshold := range []int{4, 7, 11, 14, 18} {
 			if t.Stats[4] >= threshold {
@@ -156,10 +109,10 @@ func (b *Battle) saves(a, t *Actor, category, bonus int) bool {
 			}
 		}
 	}
-	if t.active(19) {
+	if t.Active(19) {
 		bonus++
 	}
-	if a.Alignment%3 == 2 && (t.active(6) || t.active(16) || t.active(52)) || a.Alignment%3 == 0 && (t.active(7) || t.active(17) || t.active(53)) {
+	if a.Alignment%3 == 2 && (t.Active(6) || t.Active(16) || t.Active(52)) || a.Alignment%3 == 0 && (t.Active(7) || t.Active(17) || t.Active(53)) {
 		bonus += 2
 	}
 	return b.roll(1, 20)+bonus >= t.Saves[category]
@@ -177,7 +130,7 @@ func (b *Battle) inCloud(x, y int) bool {
 }
 
 func (b *Battle) breathe(a *Actor) {
-	if a.HP <= 0 || a.ran || a.Undead != 0 || a.Traits[111] || a.Traits[125] || a.active(34) || !b.inCloud(a.X, a.Y) {
+	if a.HP <= 0 || a.ran || a.Undead != 0 || a.Traits[111] || a.Traits[125] || a.Active(34) || !b.inCloud(a.X, a.Y) {
 		return
 	}
 	e := model.Enchantment{Minutes: 1, Power: 1}
@@ -201,11 +154,11 @@ func (b *Battle) advanceMagic() {
 }
 
 func (b *Battle) canCast(a *Actor) bool {
-	if b.noMagic || a.HP <= 0 || a.helpless() || a.active(34) || a.active(36) {
+	if b.noMagic || a.HP <= 0 || magic.Helpless(&a.Character) || a.Active(34) || a.Active(36) {
 		return false
 	}
 	for _, t := range b.Actors {
-		if t.active(25) && !t.ran && (a == t || !b.camp && missileDistance(a, t) <= 1) {
+		if t.Active(25) && !t.ran && (a == t || !b.camp && missileDistance(a, t) <= 1) {
 			return false
 		}
 	}

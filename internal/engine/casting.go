@@ -5,48 +5,50 @@ import (
 	"slices"
 
 	"pool/internal/audio"
+	"pool/internal/combat"
+	"pool/internal/magic"
 )
 
 func (b *Battle) validSpellTarget(a, t *Actor, id int) bool {
-	s := spells[id]
-	level := s.power(a)
-	if a.casting == 0 && a.countSpell(id) == 0 && a.scrollIndex(id) >= 0 {
+	s := magic.Spells[id]
+	level := s.Power(&a.Character, a.readingScroll)
+	if a.casting == 0 && magic.CountSpell(&a.Character, id) == 0 && magic.ScrollIndex(&a.Character, id) >= 0 {
 		level = 6
 	}
-	if t.ran || t.hiddenFrom(a) || !b.camp && (missileDistance(a, t) > max(1, s.Range+s.ReachPerLevel*level) || !b.field.visible(a, t)) {
+	if t.ran || t.hiddenFrom(a) || !b.camp && (missileDistance(a, t) > max(1, s.Range+s.ReachPerLevel*level) || !b.field.Visible(a.footprint(), t.footprint())) {
 		return false
 	}
-	if s.Target == fallen {
+	if s.Target == magic.Fallen {
 		return t.Dead && t.Kind == 0 && (b.camp || b.at(t.X, t.Y) == nil)
 	}
 	if t.Stoned || t.Dead || t.HP == 0 && id != 3 && id != 26 {
 		return false
 	}
 	switch s.Target {
-	case self:
+	case magic.Self:
 		if a != t {
 			return false
 		}
-	case foe:
+	case magic.Foe:
 		if a.Enemy == t.Enemy {
 			return false
 		}
-	case ally, group:
+	case magic.Ally, magic.Group:
 		if a.Enemy != t.Enemy {
 			return false
 		}
 	}
 	switch id {
 	case 3:
-		return t.HP < t.MaxHP && t.recovery == 0 && (!t.Poisoned || t.active(26))
+		return t.HP < t.MaxHP && t.recovery == 0 && (!t.Poisoned || t.Active(26))
 	case 10, 23, 49:
-		return t.Kind <= 1 && t.Size <= 1 && !t.helpless()
+		return t.Kind <= 1 && t.Size <= 1 && !magic.Helpless(&t.Character)
 	case 21:
-		return !t.ImmuneSleep && t.Undead == 0 && !t.helpless() && t.Level <= 5
+		return !t.ImmuneSleep && t.Undead == 0 && !magic.Helpless(&t.Character) && t.Level <= 5
 	case 26:
 		return t.Poisoned
 	case 27:
-		return t.Kind == 14 && t.HP <= a.HP && !t.active(27)
+		return t.Kind == 14 && t.HP <= a.HP && !t.Active(27)
 	case 28:
 		return len(t.Items) < 16
 	case 56:
@@ -59,7 +61,7 @@ func (b *Battle) cast(a *Actor) bool {
 	if !b.canCast(a) {
 		return false
 	}
-	ready := a.readySpells(!b.camp)
+	ready := magic.ReadySpells(&a.Character, !b.camp)
 	if b.target == nil || !slices.Contains(ready, b.spellID) || !b.validSpellTarget(a, b.target, b.spellID) {
 		return false
 	}
@@ -68,7 +70,7 @@ func (b *Battle) cast(a *Actor) bool {
 }
 
 func (b *Battle) area(a, center *Actor, id int) []*Actor {
-	s := spells[id]
+	s := magic.Spells[id]
 	radius := 0
 	switch id {
 	case 21, 41, 46, 50, 52, 53:
@@ -89,7 +91,7 @@ func (b *Battle) area(a, center *Actor, id int) []*Actor {
 		return []*Actor{center}
 	}
 	var targets []*Actor
-	budget := s.power(a)
+	budget := s.Power(&a.Character, a.readingScroll)
 	if id == 27 {
 		budget = a.HP
 	}
@@ -97,7 +99,7 @@ func (b *Battle) area(a, center *Actor, id int) []*Actor {
 		if t.ran || t.HP <= 0 && id != 36 {
 			continue
 		}
-		if s.Target == group && t.Enemy != a.Enemy || (id == 2 || id == 55) && t.Enemy == a.Enemy {
+		if s.Target == magic.Group && t.Enemy != a.Enemy || (id == 2 || id == 55) && t.Enemy == a.Enemy {
 			continue
 		}
 		switch id {
@@ -115,10 +117,10 @@ func (b *Battle) area(a, center *Actor, id int) []*Actor {
 				continue
 			}
 		default:
-			if !b.camp && (missileDistance(center, t) > radius || !b.field.visible(center, t)) {
+			if !b.camp && (missileDistance(center, t) > radius || !b.field.Visible(center.footprint(), t.footprint())) {
 				continue
 			}
-			if b.camp && s.Target != group && id != 42 && t != center {
+			if b.camp && s.Target != magic.Group && id != 42 && t != center {
 				continue
 			}
 		}
@@ -156,11 +158,11 @@ func (b *Battle) boltPath(a, t *Actor, length int) []*Actor {
 		if x != nx && y != ny {
 			left--
 		}
-		if left < 0 || !inBattle(nx, ny) || b.field[ny][nx] == 0 {
+		if left < 0 || !combat.InBounds(nx, ny) || b.field[ny][nx] == 0 {
 			break
 		}
 		x, y = nx, ny
-		if !b.field.open(x, y) {
+		if !b.field.Open(x, y) {
 			dir = -dir
 			continue
 		}
@@ -178,20 +180,16 @@ func roundStep(v, n int) int {
 	return (v + n/2) / n
 }
 
-// Casting time in initiative steps (DOS time divided by three). A hit
-// between selection and release costs the memorized copy and the turn.
-var castDelay = [57]int{1: 3, 2: 3, 3: 1, 4: 1, 6: 1, 7: 1, 8: 3, 23: 1, 24: 1, 25: 1, 27: 1, 28: 1, 36: 3, 37: 3, 38: 3, 40: 33, 41: 1, 42: 2, 43: 2, 44: 2, 46: 1, 47: 1, 48: 1, 49: 1, 50: 1, 51: 1, 52: 1, 53: 1, 54: 1, 55: 1, 56: 2}
-
 func (b *Battle) beginCast(a, t *Actor, id int) {
-	a.readingScroll = !a.spendSpell(id)
+	a.readingScroll = !magic.SpendSpell(&a.Character, id)
 	if a.readingScroll {
-		i := a.scrollIndex(id)
-		a.consumeScroll(i, slices.Index(a.Items[i][0x3c:], byte(id)))
+		i := magic.ScrollIndex(&a.Character, id)
+		magic.ConsumeScroll(&a.Character, i, slices.Index(a.Items[i][0x3c:], byte(id)))
 	}
-	if !b.camp && castDelay[id] > 0 {
-		a.initiative = max(1, a.priority-castDelay[id])
+	if !b.camp && magic.CastDelay[id] > 0 {
+		a.initiative = max(1, a.priority-magic.CastDelay[id])
 		a.casting, a.castTarget = id, t
-		b.Log = a.Name + " begins casting " + spells[id].Name
+		b.Log = a.Name + " begins casting " + magic.Spells[id].Name
 		return
 	}
 	b.resolve(a, t, id)
@@ -203,12 +201,12 @@ func (b *Battle) resolve(a, center *Actor, id int) {
 }
 
 func (b *Battle) resolveTargets(a, center *Actor, id int, targets []*Actor) {
-	s := spells[id]
-	level := s.power(a)
+	s := magic.Spells[id]
+	level := s.Power(&a.Character, a.readingScroll)
 	b.Log = a.Name + " casts " + s.Name
 	if !b.camp {
 		projectile := -1
-		if s.Target == foe {
+		if s.Target == magic.Foe {
 			a.reveal()
 			if s.Range > 0 {
 				projectile = 5
@@ -266,7 +264,7 @@ func (b *Battle) resolveTargets(a, center *Actor, id int, targets []*Actor) {
 			}
 		}
 		if id == 21 {
-			if t.ImmuneSleep || t.Undead != 0 || t.helpless() || t.Level > 5 || t.Level == 5 && t.Race != 0 {
+			if t.ImmuneSleep || t.Undead != 0 || magic.Helpless(&t.Character) || t.Level > 5 || t.Level == 5 && t.Race != 0 {
 				continue
 			}
 			cost := [...]int{1, 1, 2, 4, 6, 10}[t.Level]
@@ -309,11 +307,11 @@ func (b *Battle) spellDamage(a, t *Actor, id, damage int) {
 		b.Log = t.Name + " is immune"
 		return
 	}
-	if id == 15 && t.active(19) {
+	if id == 15 && t.Active(19) {
 		b.Log = "Shield blocks Magic Missile"
 		return
 	}
-	if t.active(32) {
+	if t.Active(32) {
 		e := &t.Effects[32]
 		if b.roll(1, 1+e.Images) > 1 && id != 47 && id != 51 {
 			e.Images--
@@ -331,7 +329,7 @@ func (b *Battle) spellDamage(a, t *Actor, id, damage int) {
 	if (id == 9 || id == 47) && t.Traits[113] {
 		damage = max(a.Mage, damage-a.Mage)
 	}
-	if (id == 9 || id == 47) && t.active(24) {
+	if (id == 9 || id == 47) && t.Active(24) {
 		damage /= 2
 		bonus = 3
 	}

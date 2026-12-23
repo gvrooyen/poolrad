@@ -7,6 +7,8 @@ import (
 	"math/rand"
 	"testing"
 
+	"pool/internal/combat"
+	"pool/internal/magic"
 	"pool/internal/model"
 )
 
@@ -171,7 +173,7 @@ func TestCombatRecords(t *testing.T) {
 	if a := p[0]; a.Name != "HAPLO" || a.AC != -2 || a.THAC0 != 12 || a.Sides[0] != 8 || a.Bonus[0] != 7 {
 		t.Fatalf("equipped fighter: %+v", a)
 	}
-	if p[1].HP != 38 || p[1].MaxHP != 41 || p[2].countSpell(3) != 5 || p[4].countSpell(21) != 3 {
+	if p[1].HP != 38 || p[1].MaxHP != 41 || magic.CountSpell(&p[2].Character, 3) != 5 || magic.CountSpell(&p[4].Character, 21) != 3 {
 		t.Fatal("saved wounds or memorized spells not loaded")
 	}
 	if m := monster(1, 2); m == nil || m.Name != "GOBLIN GUARD" || m.HP != 4 || m.Reward != 15 || m.AC != 6 || m.Move != 9 {
@@ -281,7 +283,7 @@ func TestLargeCreatureReach(t *testing.T) {
 	if b.fits(ogre, image.Pt(1, 0)) {
 		t.Fatal("lower cell cannot pass through a wall")
 	}
-	if !b.field.visible(ogre, target) {
+	if !b.field.Visible(ogre.footprint(), target.footprint()) {
 		t.Fatal("lower cell has an unobstructed diagonal")
 	}
 	a := party()[0]
@@ -300,7 +302,7 @@ func TestCombatQuickVictory(t *testing.T) {
 	b := battle(p, enemies, rand.New(rand.NewSource(4)))
 	for i := 0; !b.Done && i < 200; i++ {
 		a := b.Actors[b.Turn]
-		if a.HP <= 0 || !inBattle(a.X, a.Y) || b.at(a.X, a.Y) != a {
+		if a.HP <= 0 || !combat.InBounds(a.X, a.Y) || b.at(a.X, a.Y) != a {
 			t.Fatalf("invalid turn: %+v", a)
 		}
 		b.Act("quick")
@@ -345,7 +347,7 @@ func TestCombatSpellsAndGuard(t *testing.T) {
 	hp := c.HP
 	b.spellID, b.target = 3, c
 	b.Act("cast")
-	if c.countSpell(3) != 4 || c.HP <= hp || c.HP > c.MaxHP || b.Turn != 1 {
+	if magic.CountSpell(&c.Character, 3) != 4 || c.HP <= hp || c.HP > c.MaxHP || b.Turn != 1 {
 		t.Fatal("cure failed or did not end turn")
 	}
 	b.Act("guard")
@@ -358,7 +360,7 @@ func TestCombatSpellsAndGuard(t *testing.T) {
 	m.X, m.Y = mage.X+3, mage.Y
 	b.spellID, b.target = 21, m
 	b.Act("cast")
-	if mage.countSpell(21) != 2 || m.Sleeping == 0 || b.Turn != 0 || b.Round != 2 {
+	if magic.CountSpell(&mage.Character, 21) != 2 || m.Sleeping == 0 || b.Turn != 0 || b.Round != 2 {
 		t.Fatal("sleep should skip opponent turn")
 	}
 }

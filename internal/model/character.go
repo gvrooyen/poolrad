@@ -50,3 +50,13 @@ type Enchantment struct {
 	Old, Percent           int
 	Enemy                  bool
 }
+
+// NaturalAttack reads the unarmed attack before equipment modifies the damage dice.
+func (a *Character) NaturalAttack() (dice, sides, bonus int) {
+	if d := a.DOSRecord; len(d) > 0xa7 {
+		return int(d[0xa3]), int(d[0xa5]), int(int8(d[0xa7]))
+	}
+	return 1, 2, 0 // newly created PCs
+}
+
+func (a *Character) Active(id int) bool { return a.Effects[id].Minutes != 0 }

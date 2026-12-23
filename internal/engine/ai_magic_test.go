@@ -5,6 +5,8 @@ import (
 	"os"
 	"testing"
 
+	"pool/internal/ai"
+	"pool/internal/magic"
 	"pool/internal/model"
 )
 
@@ -16,13 +18,13 @@ func TestAIMagicTable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for id := 1; id < len(aiSpells); id++ {
+	for id := 1; id < len(ai.Spells); id++ {
 		r := d[0xa954+16*(id-1):][:16]
-		s := aiSpells[id]
-		if s.priority != int(r[13]) || s.hostile != int(r[14]) || s.radius != int(r[15]) {
+		s := ai.Spells[id]
+		if s.Priority != int(r[13]) || s.Hostile != int(r[14]) || s.Radius != int(r[15]) {
 			t.Errorf("spell %d: got %+v, want %v", id, s, r[13:])
 		}
-		if s.priority > 0 && r[11] == 0 {
+		if s.Priority > 0 && r[11] == 0 {
 			t.Errorf("camp-only spell %d can be picked", id)
 		}
 	}
@@ -51,7 +53,7 @@ func TestAIMagicPasses(t *testing.T) {
 		if b.autoMagic(a) != want || rng.Int63() != r.Int63() {
 			t.Fatalf("seed %d: expected %d passes, cast=%v; got %s", seed, passes, want, b.Log)
 		}
-		if want && (a.casting != 42 || a.initiative != 6 || a.castTarget != nil || a.countSpell(42) != 2) {
+		if want && (a.casting != 42 || a.initiative != 6 || a.castTarget != nil || magic.CountSpell(&a.Character, 42) != 2) {
 			t.Fatal("Prayer must wait two initiative steps without picking or forgetting")
 		}
 	}
@@ -76,7 +78,7 @@ func TestAIMagicGates(t *testing.T) {
 		t.Fatal("cast after taking damage")
 	}
 	a.hitThisRound = false
-	if !b.autoMagic(a) || a.countSpell(21) != 0 || target.Sleeping == 0 {
+	if !b.autoMagic(a) || magic.CountSpell(&a.Character, 21) != 0 || target.Sleeping == 0 {
 		t.Fatal("Magic On should allow immediate Sleep")
 	}
 }
@@ -111,7 +113,7 @@ func TestAIMagicCureAbort(t *testing.T) {
 		t.Fatal("DOS falls through to hostile check")
 	}
 	b.autoResolve(a, 3)
-	if b.Log != "Spell Aborted" || a.countSpell(3) != 0 {
+	if b.Log != "Spell Aborted" || magic.CountSpell(&a.Character, 3) != 0 {
 		t.Fatal("failed Cure should be forgotten")
 	}
 }
@@ -135,7 +137,7 @@ func TestAIMagicArea(t *testing.T) {
 	}
 	a.autoCast = true
 	target.X = 3
-	if !b.autoMagic(a) || b.Log != "Spell Aborted" || a.countSpell(47) != 0 || target.HP != 100 {
+	if !b.autoMagic(a) || b.Log != "Spell Aborted" || magic.CountSpell(&a.Character, 47) != 0 || target.HP != 100 {
 		t.Fatal("must check safety again at release")
 	}
 }
@@ -151,7 +153,7 @@ func TestAIMagicItemThenTurn(t *testing.T) {
 	}
 	b, target := missileBattle(a)
 	target.Undead, target.Saves[0] = 1, 21
-	if !b.autoMagic(a) || a.usedTurn || !target.helpless() || a.Items[3][0x3c] != 1 || a.Items[4][0x3c] != 2 {
+	if !b.autoMagic(a) || a.usedTurn || !magic.Helpless(&target.Character) || a.Items[3][0x3c] != 1 || a.Items[4][0x3c] != 2 {
 		t.Fatal("first eligible wand should precede turning even after damage")
 	}
 	b.noMagic = true
@@ -169,7 +171,7 @@ func TestAIMagicItemPreemptsQueue(t *testing.T) {
 	}
 	b, target := missileBattle(a)
 	target.X = 5
-	if !b.autoMagic(a) || len(a.Items) != 0 || target.HP == 100 || a.casting != 0 || a.countSpell(47) != 1 {
+	if !b.autoMagic(a) || len(a.Items) != 0 || target.HP == 100 || a.casting != 0 || magic.CountSpell(&a.Character, 47) != 1 {
 		t.Fatal("last wand charge must go off immediately instead of releasing or spending the queued spell")
 	}
 }
@@ -194,7 +196,7 @@ func TestAIMagicHoldPicks(t *testing.T) {
 			picked[r.Intn(2)] = true
 		}
 		for i, target := range []*Actor{first, &second} {
-			if target.active(23) != picked[i] {
+			if target.Active(23) != picked[i] {
 				t.Fatalf("seed %d: expected Hold Person picks %v", seed, picked)
 			}
 			if picked[i] {

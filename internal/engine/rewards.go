@@ -30,7 +30,7 @@ func (b *Battle) victoryShare() int {
 			continue
 		}
 		if !a.Enemy {
-			if a.HP > 0 && !a.active(36) {
+			if a.HP > 0 && !a.Active(36) {
 				receivers++
 			}
 			continue

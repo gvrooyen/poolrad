@@ -1,4 +1,4 @@
-package engine
+package combat
 
 // Battlefield §Terrain flags (FUN_34c7_08a4), indexed by overland tile.
 // Overlapping ranges use the first match; unspecified tiles use zero.
@@ -22,20 +22,18 @@ var wildFlags = [256]byte{
 }
 
 // Battlefield §Wilderness battlefields (FUN_34c7_11b4), before the shared finish.
-func (g *game) wildField(f *battlefield) {
-	const ground = 0x17
+func (f *Field) Wilderness(tile byte, restored bool, rng Dice) {
 	for y := range f {
 		for x := range f[y] {
-			f[y][x] = ground
+			f[y][x] = Floor
 		}
 	}
-	x, y, _ := g.position()
-	flags := wildFlags[library.Terrain[y*44+x+(g.Area-25)*13]]
-	if flags&0x80 != 0 && g.Mem[0x4ab3] == 0xff {
+	flags := wildFlags[tile]
+	if flags&0x80 != 0 && restored {
 		flags = flags&^0x80 | 1
 	}
 	swamp, arid := flags&0x40 != 0, flags&0x80 != 0
-	d := func(sides int) int { return g.rng.Intn(sides) + 1 }
+	d := func(sides int) int { return rng.Intn(sides) + 1 }
 
 	// River (FUN_34c7_0bde). Roll even when there is no river chance.
 	river := 0
@@ -54,10 +52,10 @@ func (g *game) wildField(f *battlefield) {
 			col := start + row
 			f[row][col] = left
 			// The flat grid spills the right bank at column 49 into the next row.
-			f[row+(col+1)/BattleWidth][(col+1)%BattleWidth] = left + 1
+			f[row+(col+1)/Width][(col+1)%Width] = left + 1
 		}
 		fords := 0
-		for row := 0; row < BattleHeight && start+row < BattleWidth; row++ {
+		for row := 0; row < Height && start+row < Width; row++ {
 			if d(20) == 1 || fords%2 != 0 {
 				banks(row, 0x34)
 				fords++
@@ -84,9 +82,9 @@ func (g *game) wildField(f *battlefield) {
 	case flags&4 != 0:
 		trees = 3
 	}
-	for x := range BattleWidth {
-		for y := 1; y < BattleHeight; y++ {
-			if f[y][x] != ground || f[y-1][x] != ground || d(100) > trees {
+	for x := range Width {
+		for y := 1; y < Height; y++ {
+			if f[y][x] != Floor || f[y-1][x] != Floor || d(100) > trees {
 				continue
 			}
 			size := d(10)
@@ -119,9 +117,9 @@ func (g *game) wildField(f *battlefield) {
 	if arid {
 		cactus, grass, rocks = 15, 25, 10
 	}
-	for x := range BattleWidth {
-		for y := range BattleHeight {
-			if f[y][x] != ground {
+	for x := range Width {
+		for y := range Height {
+			if f[y][x] != Floor {
 				continue
 			}
 			r := d(255)
@@ -130,7 +128,7 @@ func (g *game) wildField(f *battlefield) {
 				k := d(4)
 				if k < 4 {
 					f[y][x] = 0x3c + byte(k)
-				} else if y > 0 && f[y-1][x] == ground {
+				} else if y > 0 && f[y-1][x] == Floor {
 					f[y][x], f[y-1][x] = 0x40, 0x41
 				}
 			case r <= cactus+6:

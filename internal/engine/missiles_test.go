@@ -4,6 +4,7 @@ import (
 	"math/rand"
 	"testing"
 
+	"pool/internal/combat"
 	"pool/internal/model"
 )
 
@@ -12,7 +13,7 @@ func missileBattle(a *Actor) (*Battle, *Actor) {
 	b := &Battle{Actors: []*Actor{a, target}, rng: rand.New(rand.NewSource(1))}
 	for y := range b.field {
 		for x := range b.field[y] {
-			b.field[y][x] = floor
+			b.field[y][x] = combat.Floor
 		}
 	}
 	return b, target
@@ -46,7 +47,7 @@ func TestMissileBow(t *testing.T) {
 	if b.shoot(a, m) {
 		t.Fatal("shot through a wall")
 	}
-	b.field[5][5] = floor
+	b.field[5][5] = combat.Floor
 	foe := &Actor{Character: model.Character{X: 1, Y: 1, Enemy: true, HP: 1}}
 	b.Actors = append(b.Actors, foe)
 	if b.shoot(a, m) || b.shoot(a, foe) || a.Items[0][0x39] != 40 {

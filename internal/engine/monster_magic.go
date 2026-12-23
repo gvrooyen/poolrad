@@ -1,6 +1,9 @@
 package engine
 
-import "pool/internal/model"
+import (
+	"pool/internal/combat"
+	"pool/internal/model"
+)
 
 // Effect 81 runs before initiative. Even characters above level five roll.
 func (b *Battle) fearAura(a *Actor) {
@@ -41,7 +44,7 @@ func (b *Battle) specialAttack(a *Actor) bool {
 			}
 		}
 	}
-	if a.Traits[84] && b.field.visible(a, t) && !b.saves(a, t, 4, -2) && !t.Traits[125] {
+	if a.Traits[84] && b.field.Visible(a.footprint(), t.footprint()) && !b.saves(a, t, 4, -2) && !t.Traits[125] {
 		b.applyMagic(a, t, 10, 12)
 		t.aiTarget = nil
 	}
@@ -116,9 +119,9 @@ func (b *Battle) breathBolt(a, t *Actor) {
 	err := w - h
 	var last *Actor
 	left, cost := 20, 0
-	for left > 0 && inBattle(x, y) && b.field[y][x] != 0 {
+	for left > 0 && combat.InBounds(x, y) && b.field[y][x] != 0 {
 		end := cost >= left
-		if !b.field.open(x, y) {
+		if !b.field.Open(x, y) {
 			dx, dy = -dx, -dy
 			err = w - h
 			last = nil
@@ -153,7 +156,7 @@ func (b *Battle) weaponHit(a, t *Actor, damage int, ranged bool) {
 	damage = a.weaponDamage(damage)
 	// Mirror Image rolls even on a weapon hit. Only targeted spells
 	// can consume an image or prevent the damage.
-	if t.active(32) {
+	if t.Active(32) {
 		b.roll(1, 1+t.Effects[32].Images)
 	}
 	i, w := a.readyWeapon()
@@ -164,7 +167,7 @@ func (b *Battle) weaponHit(a, t *Actor, damage int, ranged bool) {
 	magic := int8(it[0x32]) > 0
 	silver := it[0x30] == 177 || it[0x2f] == 177
 	switch {
-	case ranged && (t.active(54) && !magic || t.Traits[104] && b.roll(1, 100) <= 60):
+	case ranged && (t.Active(54) && !magic || t.Traits[104] && b.roll(1, 100) <= 60):
 		damage = 0
 	case !magic && (t.Traits[119] && (a.Race != 0 || a.Level < 4) || (t.Traits[96] || t.Traits[123]) && !silver):
 		damage = 0
@@ -247,7 +250,7 @@ func (b *Battle) weaponHit(a, t *Actor, damage int, ranged bool) {
 		b.Log = t.Name + " is drained"
 	case a.Traits[79]:
 		d := b.roll(2, 10)
-		if t.active(24) {
+		if t.Active(24) {
 			d /= 2
 		}
 		b.applyDamage(a, t, d, true)

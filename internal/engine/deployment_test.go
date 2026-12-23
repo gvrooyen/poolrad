@@ -4,6 +4,7 @@ import (
 	"image"
 	"testing"
 
+	"pool/internal/combat"
 	"pool/internal/model"
 )
 
@@ -23,7 +24,7 @@ func TestDeployRanks(t *testing.T) {
 		}
 		g.Party, g.enemies = actors[:6], actors[6:]
 		var b Battle
-		g.mapField(&b.field)
+		b.field.Dungeon(g.battleSite())
 		g.deploy(&b)
 		if len(b.Actors) != len(actors) {
 			t.Fatalf("facing %d: deployed %d actors", facing, len(b.Actors))
@@ -52,7 +53,7 @@ func TestDeployGEO(t *testing.T) {
 	// Dead end open only east: the party does not skip the second line.
 	g.Mem[posX], g.Mem[posY], g.Mem[direction] = 1, 6, 1
 	var b Battle
-	g.mapField(&b.field)
+	b.field.Dungeon(g.battleSite())
 	g.deploy(&b)
 	if a := g.Party[1]; a.X != 25 || a.Y != 12 {
 		t.Fatalf("second rank at %d,%d", a.X, a.Y)
@@ -60,7 +61,7 @@ func TestDeployGEO(t *testing.T) {
 	// A solid southern wall overrides a scripted long encounter.
 	g.Mem[posX], g.Mem[posY], g.Mem[direction], g.Mem[0x6dc1] = 12, 7, 2, 2
 	b = Battle{}
-	g.mapField(&b.field)
+	b.field.Dungeon(g.battleSite())
 	g.deploy(&b)
 	if a := g.enemies[0]; g.Mem[0x6dc1] != 0 || a.X != 27 || a.Y != 13 {
 		t.Fatalf("distance %d, enemy at %d,%d", g.Mem[0x6dc1], a.X, a.Y)
@@ -69,14 +70,14 @@ func TestDeployGEO(t *testing.T) {
 
 func TestDeployRingOrder(t *testing.T) {
 	// Leave only rear and western candidates, connected outside the front.
-	var f battlefield
+	var f combat.Field
 	for x := 19; x <= 31; x++ {
-		f[16][x] = floor
+		f[16][x] = combat.Floor
 		if x <= 25 {
-			f[13][x] = floor
+			f[13][x] = combat.Floor
 		}
 	}
-	f[14][19], f[15][19] = floor, floor
+	f[14][19], f[15][19] = combat.Floor, combat.Floor
 	var g game
 	g.Mem[posX], g.Mem[posY] = 12, 7
 	g.Party = []*Actor{{Character: model.Character{HP: 1}}}
@@ -104,13 +105,13 @@ func TestDeployOverflow(t *testing.T) {
 		}
 	}
 	var b Battle
-	g.mapField(&b.field)
+	b.field.Dungeon(g.battleSite())
 	g.deploy(&b)
 	if len(b.Actors) != 45 {
 		t.Fatalf("deployed %d actors", len(b.Actors))
 	}
 	for _, a := range b.Actors {
-		if !b.field.open(a.X, a.Y) || b.at(a.X, a.Y) != a {
+		if !b.field.Open(a.X, a.Y) || b.at(a.X, a.Y) != a {
 			t.Fatalf("blocked or occupied cell at %d,%d", a.X, a.Y)
 		}
 	}

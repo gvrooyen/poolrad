@@ -4,43 +4,27 @@ import (
 	"image"
 	"slices"
 
+	"pool/internal/ai"
+	"pool/internal/combat"
+	"pool/internal/magic"
 	"pool/internal/model"
 )
 
-// START.EXE DS:31FA + 16*id, bytes 13..15. Hostility is independent of
-// manual target restrictions (notably Dispel Magic), and the AI safety
-// radius isn't necessarily the radius of the effect (Curse, Slow, Bolt).
-var aiSpells = [68]struct{ priority, hostile, radius int }{
-	1: {2, 0, 0}, 2: {3, 1, 0}, 3: {1, 0, 0}, 4: {2, 1, 0},
-	6: {1, 0, 0}, 7: {2, 0, 0}, 9: {4, 1, 0}, 10: {6, 1, 0},
-	13: {0, 1, 0}, 15: {6, 1, 0}, 16: {1, 0, 0}, 17: {2, 0, 0},
-	19: {3, 0, 0}, 20: {4, 1, 0}, 21: {7, 1, 1}, 23: {7, 1, 0},
-	24: {2, 0, 0}, 25: {4, 1, 1}, 27: {0, 1, 0}, 28: {1, 0, 0},
-	29: {1, 0, 0}, 30: {2, 0, 0}, 32: {3, 0, 0}, 33: {2, 1, 0},
-	34: {7, 1, 1}, 36: {2, 0, 0}, 38: {3, 1, 0}, 40: {4, 1, 0},
-	41: {5, 1, 1}, 42: {6, 0, 0}, 44: {4, 1, 0}, 45: {2, 0, 0},
-	46: {2, 1, 1}, 47: {7, 1, 3}, 48: {3, 0, 0}, 49: {6, 1, 0},
-	50: {1, 0, 0}, 51: {7, 1, 0}, 52: {1, 0, 0}, 53: {2, 0, 0},
-	54: {3, 0, 0}, 55: {5, 1, 0}, 57: {3, 0, 0}, 58: {1, 0, 0},
-	59: {1, 0, 0}, 60: {7, 1, 0}, 61: {7, 1, 0}, 62: {1, 0, 0},
-	63: {2, 0, 0}, 64: {7, 1, 3}, 65: {6, 1, 0},
-}
-
 func aiReach(a *Actor, id int) int {
-	if id >= len(spells) {
+	if id >= len(magic.Spells) {
 		// Item-only records are class 2, level 12 for range calculations.
 		return [68]int{60: 4 + 4*12, 61: 6, 64: 7, 65: 12}[id]
 	}
-	s := spells[id]
-	return max(1, s.Range+s.ReachPerLevel*s.power(a))
+	s := magic.Spells[id]
+	return max(1, s.Range+s.ReachPerLevel*s.Power(&a.Character, a.readingScroll))
 }
 
 // FUN_3aae_1bf8 scans clockwise from north, then the caster's square.
 func (b *Battle) aiPatient(a *Actor) *Actor {
 	var wounded, body *Actor
-	for _, d := range append(compass[:], image.Point{}) {
+	for _, d := range append(ai.Compass[:], image.Point{}) {
 		x, y := a.X+d.X, a.Y+d.Y
-		if !inBattle(x, y) {
+		if !combat.InBounds(x, y) {
 			continue
 		}
 		if t := b.at(x, y); t != nil {
@@ -66,7 +50,7 @@ func (b *Battle) aiUnsafe(a, center *Actor, radius int) bool {
 		return false
 	}
 	for _, t := range b.Actors {
-		if t.Enemy == a.Enemy && t.HP > 0 && !t.ran && missileDistance(center, t) <= radius && b.field.visible(center, t) {
+		if t.Enemy == a.Enemy && t.HP > 0 && !t.ran && missileDistance(center, t) <= radius && b.field.Visible(center.footprint(), t.footprint()) {
 			return true
 		}
 	}
@@ -75,16 +59,16 @@ func (b *Battle) aiUnsafe(a, center *Actor, radius int) bool {
 
 // FUN_3334_02eb checks every possible centre, not just a chosen one.
 func (b *Battle) aiAccept(a *Actor, id, priority int) bool {
-	if id >= len(aiSpells) || aiSpells[id].priority < priority {
+	if id >= len(ai.Spells) || ai.Spells[id].Priority < priority {
 		return false
 	}
-	if aiSpells[id].hostile == 0 && (id != 3 || b.aiPatient(a) != nil) {
+	if ai.Spells[id].Hostile == 0 && (id != 3 || b.aiPatient(a) != nil) {
 		return true
 	}
 	// Even Cure Light Wounds falls through here when nobody needs it.
 	list := b.opponents(a, aiReach(a, id), false)
 	for _, t := range list {
-		if b.aiUnsafe(a, t, aiSpells[id].radius) {
+		if b.aiUnsafe(a, t, ai.Spells[id].Radius) {
 			return false
 		}
 	}
@@ -96,16 +80,16 @@ func (b *Battle) aiPick(a *Actor, id int) *Actor {
 	if id == 3 {
 		return b.aiPatient(a)
 	}
-	if aiSpells[id].hostile == 0 || id == 27 { // mode 240 ignores the picker
+	if ai.Spells[id].Hostile == 0 || id == 27 { // mode 240 ignores the picker
 		return a
 	}
 	reach := aiReach(a, id)
 	for range 20 {
 		t := b.findTarget(a, reach, false, true)
-		if t == nil || b.aiUnsafe(a, t, aiSpells[id].radius) {
+		if t == nil || b.aiUnsafe(a, t, ai.Spells[id].Radius) {
 			continue
 		}
-		if t.helpless() && (id == 21 || id == 23 || id == 49 || id == 61) {
+		if magic.Helpless(&t.Character) && (id == 21 || id == 23 || id == 49 || id == 61) {
 			continue
 		}
 		return t
@@ -129,13 +113,13 @@ func (b *Battle) autoResolve(a *Actor, id int) {
 		}
 	}
 	if !a.readingScroll {
-		a.spendSpell(id)
+		magic.SpendSpell(&a.Character, id)
 	}
 	if len(picks) == 0 {
 		b.Log = "Spell Aborted"
 		return
 	}
-	if id >= len(spells) {
+	if id >= len(magic.Spells) {
 		b.aiItemEffect(a, picks[0], id)
 	} else if n > 1 {
 		slices.Reverse(picks)
@@ -185,13 +169,13 @@ func (b *Battle) aiUseItem(a *Actor, passes int) bool {
 // The item-only spell records have no names or memorised spell slots.
 // Reuse the corresponding timed effects and damage handlers.
 func (b *Battle) aiItemEffect(a, t *Actor, id int) {
-	if aiSpells[id].hostile != 0 {
+	if ai.Spells[id].Hostile != 0 {
 		a.reveal()
 		b.animate(a, t, 5)
 	}
 	switch id {
 	case 57: // Potion of Speed
-		if t.active(55) {
+		if t.Active(55) {
 			t.removeMagic(55)
 		} else {
 			t.Effects[48] = model.Enchantment{Minutes: b.roll(5, 4), Power: 12}
@@ -200,7 +184,7 @@ func (b *Battle) aiItemEffect(a, t *Actor, id int) {
 		if t.Poisoned {
 			t.Poisoned = false
 			t.removeMagic(26)
-		} else if t.active(40) {
+		} else if t.Active(40) {
 			t.removeMagic(40)
 		} else {
 			t.HP = min(t.MaxHP, t.HP+8+b.roll(1, 4))
@@ -239,12 +223,12 @@ func (b *Battle) aiItemEffect(a, t *Actor, id int) {
 func (b *Battle) autoMagic(a *Actor) bool {
 	passes := b.roll(1, 7)
 	enemies := false
-	blocked := a.active(34) || a.helpless()
+	blocked := a.Active(34) || magic.Helpless(&a.Character)
 	for _, t := range b.Actors {
 		if !t.ran && t.HP > 0 && t.Enemy != a.Enemy {
 			enemies = true
 		}
-		if !t.ran && t.active(25) && missileDistance(a, t) <= 1 {
+		if !t.ran && t.Active(25) && missileDistance(a, t) <= 1 {
 			blocked = true
 		}
 	}
@@ -281,16 +265,16 @@ func (b *Battle) autoMagic(a *Actor) bool {
 	for pass := range passes {
 		for range 3 {
 			id := int(slots[b.roll(1, len(slots))-1])
-			if id >= len(spells) || !b.aiAccept(a, id, 7-pass) {
+			if id >= len(magic.Spells) || !b.aiAccept(a, id, 7-pass) {
 				continue
 			}
 			// All camp-only records have zero AI priority.
-			if castDelay[id] == 0 {
+			if magic.CastDelay[id] == 0 {
 				b.autoResolve(a, id)
 			} else {
-				a.initiative = max(1, a.priority-castDelay[id])
+				a.initiative = max(1, a.priority-magic.CastDelay[id])
 				a.casting, a.castTarget = id, nil
-				b.Log = a.Name + " begins casting " + spells[id].Name
+				b.Log = a.Name + " begins casting " + magic.Spells[id].Name
 			}
 			return true
 		}

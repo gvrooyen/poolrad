@@ -4,11 +4,12 @@ import (
 	"fmt"
 
 	"pool/internal/audio"
+	"pool/internal/magic"
 	"pool/internal/model"
 )
 
 func (b *Battle) applyMagic(a, t *Actor, id, level int) {
-	s := spells[id]
+	s := magic.Spells[id]
 	e := model.Enchantment{Minutes: s.Minutes + s.MinutesPerLevel*level, Power: level, Enemy: a.Enemy}
 	if e.Minutes == 0 {
 		e.Minutes = -1
@@ -96,7 +97,7 @@ func (b *Battle) applyMagic(a, t *Actor, id, level int) {
 		}
 		return
 	case 43:
-		if t.active(44) {
+		if t.Active(44) {
 			t.removeMagic(44)
 			return
 		}
@@ -109,7 +110,7 @@ func (b *Battle) applyMagic(a, t *Actor, id, level int) {
 		return
 	case 48, 55:
 		opposite := 48 + 55 - id
-		if t.active(opposite) {
+		if t.Active(opposite) {
 			t.removeMagic(opposite)
 			return
 		}

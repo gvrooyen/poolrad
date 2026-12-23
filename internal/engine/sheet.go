@@ -4,6 +4,8 @@ import (
 	"encoding/binary"
 	"fmt"
 	"strings"
+
+	"pool/internal/magic"
 )
 
 var portraitHeads = [...]int{0, 0, 8, 9, 13, 16, 18, 22, 34, 45, 51, 53, 57, 67, 68}
@@ -126,7 +128,7 @@ func (g *game) drawView(c canvas, a *Actor) {
 		c.glyphs(x*16, y*16, 2, white, label)
 		c.glyphs((x+len(label)+1)*16, y*16, 2, green, fmt.Sprint(value))
 	}
-	field(1, 17, "AC", a.armorClass())
+	field(1, 17, "AC", magic.ArmorClass(&a.Character))
 	field(1, 18, "HP", a.HP)
 	field(9, 17, "THAC0", a.THAC0)
 	damage := fmt.Sprintf("%dD%d", a.Dice[0], a.Sides[0])
@@ -184,7 +186,7 @@ func (a *Actor) drawStats(c canvas) {
 		c.glyphs(16, 144+i*16, 2, aqua, stat)
 		c.glyphs(96, 144+i*16, 2, green, value)
 	}
-	for i, line := range []string{fmt.Sprintf("HP    %d/%d", a.HP, a.MaxHP), fmt.Sprintf("AC    %d", a.armorClass()), fmt.Sprintf("THAC0 %d", a.THAC0), fmt.Sprintf("Move  %d", a.Move), fmt.Sprintf("Gold  %d", a.Money[3])} {
+	for i, line := range []string{fmt.Sprintf("HP    %d/%d", a.HP, a.MaxHP), fmt.Sprintf("AC    %d", magic.ArmorClass(&a.Character)), fmt.Sprintf("THAC0 %d", a.THAC0), fmt.Sprintf("Move  %d", a.Move), fmt.Sprintf("Gold  %d", a.Money[3])} {
 		c.glyphs(208, 144+i*16, 2, green, line)
 	}
 	c.glyphs(16, 256, 2, white, "Saving throws")

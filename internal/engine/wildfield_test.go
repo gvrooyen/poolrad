@@ -3,6 +3,8 @@ package engine
 import (
 	"math/rand"
 	"testing"
+
+	"pool/internal/combat"
 )
 
 // Intn uses the high 31 bits of Int63. Unscripted rolls miss on d100,
@@ -35,7 +37,7 @@ func TestWildRiver(t *testing.T) {
 		g := game{rng: rand.New(dice)}
 		g.Area = 27
 		g.Mem[0x49c3], g.Mem[0x49c4] = 7, 17
-		var f battlefield
+		var f combat.Field
 		g.wildField(&f)
 		for y := range 24 {
 			left := byte(0x32)
@@ -56,7 +58,7 @@ func TestWildAridReward(t *testing.T) {
 	g := game{rng: rand.New(dice)}
 	g.Area = 26
 	g.Mem[0x49c3], g.Mem[0x49c4], g.Mem[0x4ab3] = 5, 18, 254
-	var f battlefield
+	var f combat.Field
 	g.wildField(&f)
 	if f[0][0] != 0x41 || f[1][0] != 0x40 || dice.n != 2452 {
 		t.Fatalf("expected tall cactus and 2452 rolls, got %x/%x and %d", f[0][0], f[1][0], dice.n)
@@ -75,7 +77,7 @@ func TestWildSwampForest(t *testing.T) {
 	g := game{rng: rand.New(dice)}
 	g.Area = 27
 	g.Mem[0x49c3], g.Mem[0x49c4] = 10, 6
-	var f battlefield
+	var f combat.Field
 	g.wildField(&f)
 	for y, want := range []byte{0x23, 0x27, 0x3c, 0x31, 0x17} {
 		if f[y][0] != want {

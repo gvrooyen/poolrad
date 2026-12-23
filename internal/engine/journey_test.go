@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"pool/internal/magic"
 )
 
 // Same keys as the interactive game. No teleportation or quest state edits.
@@ -40,11 +42,11 @@ func TestJourney(t *testing.T) {
 		if g.Area == 20 && g.mode == "turn" && keys == "" {
 			mage := g.Party[4]
 			switch {
-			case mage.countSpell(21) < 2:
+			case magic.CountSpell(&mage.Character, 21) < 2:
 				keys = "MQ.ve" + docks + keep
 			case g.fight.Actors[g.fight.Turn] == mage:
 				keys = "ccnnt"
-				if mage.countSpell(21) == 2 {
+				if magic.CountSpell(&mage.Character, 21) == 2 {
 					// The first target is adjacent. Don't put Tarry to sleep.
 					keys = "ccnt"
 				}
@@ -106,7 +108,7 @@ func TestJourney(t *testing.T) {
 		}
 		if keys == "" {
 			mage := g.Party[4]
-			if mage.countSpell(15) != 1 || mage.countSpell(19) != 0 || !mage.active(19) {
+			if magic.CountSpell(&mage.Character, 15) != 1 || magic.CountSpell(&mage.Character, 19) != 0 || !mage.Active(19) {
 				t.Fatal("camp preparation or Shield failed")
 			}
 			if !heardSlums || !heardKeep || wins != 2+interruptions || g.Area != 21 || g.Mem[0x4abb] != 1 || g.mode != "explore" {

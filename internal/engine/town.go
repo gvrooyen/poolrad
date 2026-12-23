@@ -3,6 +3,8 @@ package engine
 import (
 	"fmt"
 	"slices"
+
+	"pool/internal/magic"
 )
 
 func (g *game) collect() {
@@ -233,8 +235,8 @@ func (g *game) promote(p *Actor, mask int) {
 	if mask&classBits[5] != 0 {
 		var ids []int
 		for id := 1; id <= 55; id++ {
-			s := spells[id]
-			if s.Mage && !p.Known[id] && p.Slots[s.slot()] > 0 {
+			s := magic.Spells[id]
+			if s.Mage && !p.Known[id] && p.Slots[s.Slot()] > 0 {
 				ids = append(ids, id)
 			}
 		}
@@ -280,7 +282,7 @@ func (g *game) training() {
 		}
 		funds, affordable := g.trainingFunds()
 		switch {
-		case p.HP <= 0 || p.Dead || p.Poisoned || p.helpless():
+		case p.HP <= 0 || p.Dead || p.Poisoned || magic.Helpless(&p.Character):
 			g.text = "We only train conscious people."
 		case !affordable:
 			g.text = "Training costs 1000 GP."

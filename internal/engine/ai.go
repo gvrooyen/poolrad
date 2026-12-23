@@ -1,78 +1,39 @@
 package engine
 
-import "image"
+import (
+	"image"
 
-// DS:2736/273F, clockwise from north. The manual pathfinder has a
-// different order and is not used for computer-controlled movement.
-var compass = [...]image.Point{{0, -1}, {1, -1}, {1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}}
-
-// FUN_56c1_057b tests overlapping cones from the neighbouring square.
-// In particular (-3,+1) points southwest, not west.
-func inCone(a, t image.Point, d int) bool {
-	v := compass[d]
-	x, y := a.X+v.X, a.Y+v.Y
-	if !inBattle(x, y) {
-		return false
-	}
-	dx, dy := t.X-x, t.Y-y
-	if d&1 != 0 {
-		return dx*v.X >= 0 && dy*v.Y >= 0
-	}
-	return dx*v.X+dy*v.Y >= absInt(dx*v.Y-dy*v.X)
-}
+	"pool/internal/ai"
+	"pool/internal/combat"
+	"pool/internal/magic"
+)
 
 func toward(a, t *Actor) int {
-	return directionTo(image.Pt(a.X, a.Y), image.Pt(t.X, t.Y))
+	return ai.Direction(image.Pt(a.X, a.Y), image.Pt(t.X, t.Y))
 }
 
-func directionTo(a, t image.Point) int {
-	for d := range compass {
-		if inCone(a, t, d) {
-			return d
-		}
+func (b *Battle) chooseWeapons(a *Actor) {
+	undead := a.aiTarget != nil && a.aiTarget.Undead > 0
+	if next := ai.ChooseWeapons(&a.Character, library.Items, undead, b.adjacentEnemy(a)); next != nil {
+		a.changeGear(library.Items, next)
 	}
-	return 0
 }
 
-// FUN_56c1_002e uses exchange sort before FUN_10ba_2433 filters by
-// side. Equal-cost entries can change places even when their own
-// comparison is a tie, which matters when the AI rolls an index.
 func (b *Battle) opponents(a *Actor, reach int, ignoreTerrain bool) []*Actor {
-	type sight struct {
-		actor     *Actor
-		cost, dir int
-	}
-	var scan []sight
-	for _, t := range b.Actors {
+	var scan []ai.Sight
+	for i, t := range b.Actors {
 		cost := halfDistance(a, t)
 		if t.ran || t.HP <= 0 || cost/2 > reach {
 			continue
 		}
-		// A wall can hide the nearest cell of an otherwise visible giant.
-		best := sight{actor: t, cost: 2*reach + 2}
-		for q := range cellsOf(t.footprint()) {
-			for p := range cellsOf(a.footprint()) {
-				dx, dy := absInt(p.X-q.X), absInt(p.Y-q.Y)
-				d := 2*max(dx, dy) + min(dx, dy)
-				if d < best.cost && (ignoreTerrain || b.field.clearLine(p, q)) {
-					best.cost = d
-					best.dir = directionTo(p, q)
-				}
-			}
-		}
-		if best.cost/2 <= reach {
+		if best, ok := ai.Scan(&b.field, a.footprint(), t.footprint(), i, reach, ignoreTerrain); ok {
 			scan = append(scan, best)
 		}
 	}
 	var list []*Actor
-	for i := range scan {
-		for j := i + 1; j < len(scan); j++ {
-			x, y := scan[i], scan[j]
-			if y.cost < x.cost || y.cost == x.cost && y.dir < x.dir && y.dir%2 <= x.dir%2 {
-				scan[i], scan[j] = y, x
-			}
-		}
-		if t := scan[i].actor; t.Enemy != a.Enemy {
+	ai.Rank(scan)
+	for _, s := range scan {
+		if t := b.Actors[s.Index]; t.Enemy != a.Enemy {
 			list = append(list, t)
 		}
 	}
@@ -108,11 +69,6 @@ func (b *Battle) findTarget(a *Actor, reach int, skipCheck, forceNew bool) *Acto
 	return nil
 }
 
-var probeOffsets = [6][5]int{
-	{0, -1, -2, 1, 2}, {0, 1, 2, -1, -2}, {-1, 1, 0, -2, 2},
-	{1, -1, 0, 2, -2}, {0, -1, -2, -3, 4}, {0, 1, 2, 3, 4},
-}
-
 type advanceState struct{ last, stalls int }
 
 // FUN_3334_07f2. A failed probe and a reversal both change the
@@ -138,10 +94,10 @@ func (b *Battle) autoStep(a *Actor, s *advanceState, flee bool) bool {
 	}
 	dir := -1
 	pos := image.Pt(a.X, a.Y)
-	for _, off := range probeOffsets[a.preference-1] {
+	for _, off := range ai.ProbeOffsets[a.preference-1] {
 		d := (base + off) & 7
-		p := pos.Add(compass[d])
-		if !inBattle(p.X, p.Y) || b.field[p.Y][p.X] == 0 {
+		p := pos.Add(ai.Compass[d])
+		if !combat.InBounds(p.X, p.Y) || b.field[p.Y][p.X] == 0 {
 			if flee {
 				b.escape(a)
 				return false
@@ -151,7 +107,7 @@ func (b *Battle) autoStep(a *Actor, s *advanceState, flee bool) bool {
 		if 2+d%2 > b.Moves || !b.fits(a, p) {
 			continue
 		}
-		if !a.active(36) && !a.active(34) && !a.Traits[111] && !a.Traits[125] && b.inCloud(p.X, p.Y) {
+		if !a.Active(36) && !a.Active(34) && !a.Traits[111] && !a.Traits[125] && b.inCloud(p.X, p.Y) {
 			continue
 		}
 		dir = d
@@ -175,7 +131,7 @@ func (b *Battle) autoStep(a *Actor, s *advanceState, flee bool) bool {
 		}
 	}
 	s.last = dir
-	return b.step(a, pos.Add(compass[dir]))
+	return b.step(a, pos.Add(ai.Compass[dir]))
 }
 
 func (b *Battle) quickTurn(a *Actor) {
@@ -258,7 +214,7 @@ func (b *Battle) quickTurn(a *Actor) {
 			}
 		}
 	}
-	if a.HP > 0 && !a.ran && !a.helpless() {
+	if a.HP > 0 && !a.ran && !magic.Helpless(&a.Character) {
 		if i, w := a.readyWeapon(); i < 0 || w[12] <= 1 {
 			a.Guarding = true
 			b.Log = a.Name + " guards"
@@ -270,7 +226,7 @@ func (b *Battle) quickTurn(a *Actor) {
 // scan can still find a large creature via another cell of its footprint.
 func (b *Battle) inTargetRange(a, t *Actor, reach int) bool {
 	dx, dy := absInt(t.X-a.X), absInt(t.Y-a.Y)
-	return max(dx, dy)+min(dx, dy)/2 <= reach && b.field.visible(a, t)
+	return max(dx, dy)+min(dx, dy)/2 <= reach && b.field.Visible(a.footprint(), t.footprint())
 }
 
 func (b *Battle) releaseSpell(a *Actor) {

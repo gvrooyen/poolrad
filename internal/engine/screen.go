@@ -7,7 +7,10 @@ import (
 	"image/draw"
 	"strings"
 
+	"pool/internal/combat"
 	"pool/internal/graphics"
+	"pool/internal/magic"
+	"pool/internal/world"
 
 	xdraw "golang.org/x/image/draw"
 )
@@ -153,7 +156,7 @@ func (g *game) mapView(c canvas) {
 		for x := range 11 {
 			id := 4
 			for d := range 4 {
-				if w, _ := g.wall(left+x, top+y, d); w != 0 {
+				if w, _ := world.Wall(g.Geo, left+x, top+y, d); w != 0 {
 					id += 1 << d
 				}
 			}
@@ -200,12 +203,12 @@ func (g *game) field(c canvas) {
 			cx, cy = px, py
 		}
 	}
-	left, top := max(0, min(BattleWidth-cols, cx-3)), max(0, min(BattleHeight-rows, cy-3))
+	left, top := max(0, min(combat.Width-cols, cx-3)), max(0, min(combat.Height-rows, cy-3))
 	var tiles [66]image.Image
 	for y := range rows {
 		for x := range cols {
 			id := b.field[top+y][left+x]
-			if b.inCloud(left+x, top+y) && b.field.open(left+x, top+y) {
+			if b.inCloud(left+x, top+y) && b.field.Open(left+x, top+y) {
 				id = 30
 			}
 			if tiles[id] == nil {
@@ -237,7 +240,7 @@ func (g *game) field(c canvas) {
 			pic = combatIcon(a.Look, b.pose.action == a)
 		}
 		if a == focus && !b.Done {
-			for p := range cellsOf(r) {
+			for p := range combat.Cells(r) {
 				field.blit(picture("comspr", 0, 25, 0), 16+48*(p.X-left), 16+48*(p.Y-top), 48, 48)
 			}
 		}
@@ -249,7 +252,7 @@ func (g *game) field(c canvas) {
 	}
 	if p := b.pose; p.sprite != nil {
 		if p.fallen != nil {
-			for cell := range cellsOf(p.fallen.footprint()) {
+			for cell := range combat.Cells(p.fallen.footprint()) {
 				field.blit(p.sprite, 16+48*(cell.X-left), 16+48*(cell.Y-top), 48, 48)
 			}
 		} else {
@@ -290,18 +293,18 @@ func (g *game) render() *image.RGBA {
 				c.glyphs(368, 16, 2, aqua, a.Name)
 				c.glyphs(368, 48, 2, green, "Hitpoints")
 				c.glyphs(528, 48, 2, hpColor(a), fmt.Sprint(a.HP))
-				c.glyphs(368, 80, 2, green, fmt.Sprintf("AC %d", a.armorClass()))
+				c.glyphs(368, 80, 2, green, fmt.Sprintf("AC %d", magic.ArmorClass(&a.Character)))
 				if !a.Enemy || a.Look.Size != 0 {
 					for i, s := range lines(a.weaponName(), 16) {
 						c.glyphs(368, 112+i*16, 2, green, s)
 					}
 				}
-				if a.helpless() {
+				if magic.Helpless(&a.Character) {
 					c.glyphs(368, 160, 2, white, "Helpless")
 				} else {
 					for id, e := range a.Effects {
 						if e.Minutes != 0 {
-							c.glyphs(368, 160, 2, white, lines(spells[id].Name, 16)[0])
+							c.glyphs(368, 160, 2, white, lines(magic.Spells[id].Name, 16)[0])
 							break
 						}
 					}
@@ -403,7 +406,7 @@ func (g *game) roster(c canvas) {
 		}
 		y := 64 + i*16
 		c.glyphs(272, y, 2, col, p.Name)
-		c.glyphs(512, y, 2, green, fmt.Sprintf("%3d", p.armorClass()))
+		c.glyphs(512, y, 2, green, fmt.Sprintf("%3d", magic.ArmorClass(&p.Character)))
 		c.glyphs(576, y, 2, hpColor(p), fmt.Sprintf("%3d", p.HP))
 	}
 }
@@ -438,7 +441,7 @@ func (g *game) commands(c canvas) {
 	case "turn":
 		items = []string{"Move", "View", "Aim"}
 		a := g.fight.Actors[g.fight.Turn]
-		if g.fight.canCast(a) && len(a.readySpells(true)) > 0 {
+		if g.fight.canCast(a) && len(magic.ReadySpells(&a.Character, true)) > 0 {
 			items = append(items, "Cast")
 		}
 		if a.Cleric > 0 && !a.usedTurn {
