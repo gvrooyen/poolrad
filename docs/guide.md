@@ -81,9 +81,34 @@ These packages provide the records, game data and presentation:
 
 Run `go run ./cmd/poolrad` after editing. You can build the binary without any DOS files using `go build ./cmd/poolrad`. To run the engine tests or demo with an external installation, set `PHLAN_DATA` to its absolute path.
 
+## Replay the complete campaign
+
+This is the first check to run after changing the rules. It needs the [original game files](../README.md#getting-started) but no saved characters. If you keep the files outside `data/`, set `PHLAN_DATA` to the same absolute directory you pass to `-data` when playing.
+
+```sh
+go test ./internal/engine -run '^TestLevelOneCampaign$' -count=1
+```
+
+The test feeds keyboard inputs to the Go engine without opening a window. Add `-v` to see the route and both outcomes. **Defeat** checks a loss at Sokal Keep. **SokalKeep** is the winning branch and continues all the way to the council clerk’s final reward.
+
+The [campaign test](../internal/engine/campaign_test.go) starts with seed 42. It creates six human fighters, uses Modify during creation, buys equipment and frees Sokal Keep. After the party clears the Slums and collects its reward, the test reads [the remaining keystrokes](../internal/engine/testdata/liberation.keys). Those include 992 arena victories and a switch from Quick to manual control in the tower. All six fighters finish at level eight.
+
+### What a passing replay tells you
+
+The Go campaign runs continuously. The DOS reference runs started from matching saves between segments. The test compares the number of random calls and a checksum of their results and bounds, so even a victory can fail the test if the engine used different rolls.
+
+| Checkpoint | What the test checks |
+| --- | --- |
+| Sokal Keep | 35,534 rolls on the losing branch and 27,800 through the clerk on the winning branch |
+| Slums | All 25 victories across several recordings, plus the clerk’s reward |
+| Stojanow Gate | 4,251 rolls and the random state after victory |
+| Tower stairs to the clerk | 5,903 rolls, the liberation flag, party funds and each fighter’s HP, level and XP |
+
+The comparison doesn’t cover every arena duel or side quest. If a checkpoint fails, start with the first mismatch. An extra random draw during terrain generation can change the entire fight that follows.
+
 ## Replay the opening quests
 
-The full suite and demo expect the specific experienced party used during development (`chrdatb1` through `chrdatb6`, both `.sav` and `.itm`). Those files are not included. For a replay that creates its own party, see `TestLevelOneCampaign` below.
+The full suite and highlights video require the specific experienced party used during development (`chrdatb1` through `chrdatb6`, both `.sav` and `.itm`). Those files are not included. If you don’t have them, use the [complete campaign replay](#replay-the-complete-campaign) instead.
 
 ```sh
 go test -count=1 ./...
@@ -92,7 +117,7 @@ sh scripts/demo.sh highlights.mp4
 
 The second command requires FFmpeg with libx264 and a new output filename. It records `TestJourney` using a fixed random seed and keyboard inputs, then cuts the footage to highlights. The replay accepts the commissions, fights in the Slums and at Sokal Keep, and prepares spells in camp. It does not finish either quest. If you change the pacing or encounters, check the input sequence in `internal/engine/journey_test.go` and the frame numbers in `scripts/demo.sh`.
 
-## Limits and credits
+## Combat and DOS comparisons
 
 Combat uses a 50×25 battlefield with a scrolling 7×7 view. [Dungeon terrain](../internal/combat/field.go) comes from the surrounding GEO walls and doors. [Outdoor terrain](../internal/combat/wilderness.go) depends on the current overland tile. In the engine, `tactics.go` handles reactions and morale, and `missiles.go` checks range, line of sight and ammunition.
 
@@ -109,8 +134,8 @@ Go uses this DOS edition's Turbo Pascal random generator. `go run ./cmd/poolrad 
 
 `go test ./internal/engine -run 'SokalCommission|TowerCampaign' -v` runs the keyboard replays. The winning Go replay continues through the ending from `final5.dax` and returns to the clerk for the reward. Enter skips the current animation. A separate Go replay uses the original slot B party to free Sokal Keep and collect its reward. None of the replays sets quest flags or overrides battle outcomes.
 
-`go test ./internal/engine -run TestLevelOneCampaign -count=1` plays from creation through liberation without loading a save. Six human fighters use Modify during creation, buy their starting equipment, free Sokal Keep, clear the Slums and train to level eight. The replay uses 992 arena wins selected by trying legal inputs with seed 42. It switches from Quick to manual control for the tower. All six survive and collect the clerk's reward. A second branch tests defeat at the Keep.
+## Limits and credits
 
-DOS comparisons use matching saves between segments. They cover the Keep, all 25 Slums victories, selected patrols and duels, all 4,251 rolls at Stojanow Gate and all 5,903 rolls from the tower stairs through the clerk. They do not cover every duel or side quest. Go pools treasure that DOS lets the player leave behind, which can change encumbrance. Random treasure, sound timing and status effects remain approximate or incomplete. Some menus and long text use layouts that differ from DOS.
+Go pools treasure that DOS lets the player leave behind, which can change encumbrance. Random treasure, sound timing and status effects remain approximate or incomplete. Some menus and long text use layouts that differ from DOS.
 
 The [GoldBox Rerolled specifications](https://github.com/tgreaves/goldbox-rerolled/tree/906447a336379111704ae7f8e7c09f78ca21f58b/spec/A-games/engine) informed the format and rules implementation. See `THIRD_PARTY_LICENSE`. That licence does not cover the original game data, including the wilderness map.

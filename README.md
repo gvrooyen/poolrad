@@ -72,7 +72,7 @@ Other conveniences you’ll find along the way:
 
 For a look behind the campfire, start with [spell preparation](internal/magic/preparation.go). For a monster’s view of the battlefield, try [target selection](internal/ai/target.go). The [engine guide](docs/guide.md#change-the-rules) points to the other rules and explains how to replay the opening quests.
 
-With your game files in `data/` (or `PHLAN_DATA` set to the absolute path of your installation), you can run a complete campaign using keyboard inputs. This test creates its own party and needs no saved characters:
+Want to check a rule change? The [campaign replay](docs/guide.md#replay-the-complete-campaign) creates six fighters and plays through to the liberation of Phlan. It runs without opening a window or loading a saved party. Put your DOS files in `data/` or set `PHLAN_DATA` to the absolute path of your installation, then run:
 
 ```sh
 go test ./internal/engine -run '^TestLevelOneCampaign$' -count=1
